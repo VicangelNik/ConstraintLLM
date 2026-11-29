@@ -250,6 +250,7 @@ Experiment outputs are written under `outputs/`:
 
 - `*_summary.json`: aggregate experiment statistics for one run or one shard
 - `*_details.json`: per-case detailed outputs, scores, and generated code
+- `llm_calls/<run_tag>/`: every LLM request with its full input and output (`calls_<pid>.jsonl`, plus a readable `<problem>_<pid>.md` transcript per problem). Disable with `CONSTRAINTLLM_TRACE_LLM=0`.
 
 Runtime logs are written under `logs/`:
 

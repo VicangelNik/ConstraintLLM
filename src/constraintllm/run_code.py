@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .config import FIX_CODE_SYSTEM_MESSAGE, TMP_ROOT, Settings, get_settings
 from .delete_log import delete_log_xml_files
+from . import llm_trace
 from .llm import OpenAICompatibleLLM, get_llm
 from .utils import collect_case_pairs, ensure_dir, extract_python_code
 
@@ -175,6 +176,7 @@ def request_code_fix(llm: OpenAICompatibleLLM, problem_text: str, code: str, inp
             FIX_CODE_SYSTEM_MESSAGE,
             build_fix_prompt(problem_text, code, input_text, expected_output, output_text, error_text),
             temperature=0.0,
+            purpose="fix_code",
         )
     except Exception as exc:
         # Abort this repair attempt on timeout or transient API errors without failing the full evaluation.
@@ -232,6 +234,7 @@ def evaluate_generated_code(record, code: str, problem_text: str, llm: OpenAICom
                     break
                 if attempt >= settings.revision_times:
                     break
+                llm_trace.set_context(case=input_path.name, round=attempt + 1)
                 fixed_code = request_code_fix(llm, problem_text, current_code, input_text, expected_output, stdout, stderr)
                 if not fixed_code:
                     break

@@ -5,6 +5,7 @@ import time
 
 from openai import APIConnectionError, APIStatusError, APITimeoutError, InternalServerError, OpenAI, RateLimitError
 
+from . import llm_trace
 from .config import Settings, get_settings
 
 
@@ -19,7 +20,7 @@ class OpenAICompatibleLLM:
             timeout=settings.request_timeout,
         )
 
-    def __call__(self, system_prompt: str, prompt: str, temperature: float = 0.01) -> str:
+    def __call__(self, system_prompt: str, prompt: str, temperature: float = 0.01, purpose: str = "unspecified") -> str:
         last_error: Exception | None = None
         disable_thinking = os.environ.get("CONSTRAINTLLM_DISABLE_THINKING", "").strip().lower() in {"1", "true", "yes", "on"}
         for attempt in range(self.settings.request_retries + 1):
@@ -46,9 +47,23 @@ class OpenAICompatibleLLM:
                     f"[llm] model={self.settings.model_name} attempt={attempt + 1} "
                     f"thinking={'off' if disable_thinking else 'default'} elapsed={elapsed:.2f}s"
                 )
-                return (message.content or "").strip()
+                text = (message.content or "").strip()
+                usage = response.usage.model_dump() if getattr(response, "usage", None) else None
+                llm_trace.record_call(
+                    purpose=purpose, model=self.settings.model_name, temperature=temperature,
+                    system_prompt=system_prompt, prompt=prompt, response=text, error=None,
+                    attempt=attempt + 1, elapsed_sec=elapsed,
+                    finish_reason=getattr(response.choices[0], "finish_reason", None), usage=usage,
+                )
+                return text
             except APIStatusError as exc:
                 elapsed = time.perf_counter() - request_start
+                llm_trace.record_call(
+                    purpose=purpose, model=self.settings.model_name, temperature=temperature,
+                    system_prompt=system_prompt, prompt=prompt, response=None,
+                    error=f"{type(exc).__name__} status={exc.status_code}: {exc.message}",
+                    attempt=attempt + 1, elapsed_sec=elapsed,
+                )
                 print(
                     f"[llm] model={self.settings.model_name} attempt={attempt + 1} "
                     f"failed_after={elapsed:.2f}s status={exc.status_code} error={type(exc).__name__}: {exc.message}"
@@ -62,6 +77,11 @@ class OpenAICompatibleLLM:
                 time.sleep(max(1, self.settings.request_retry_backoff) * (attempt + 1))
             except (APITimeoutError, APIConnectionError) as exc:
                 elapsed = time.perf_counter() - request_start
+                llm_trace.record_call(
+                    purpose=purpose, model=self.settings.model_name, temperature=temperature,
+                    system_prompt=system_prompt, prompt=prompt, response=None,
+                    error=f"{type(exc).__name__}: {exc}", attempt=attempt + 1, elapsed_sec=elapsed,
+                )
                 print(
                     f"[llm] model={self.settings.model_name} attempt={attempt + 1} "
                     f"thinking={'off' if disable_thinking else 'default'} failed_after={elapsed:.2f}s error={type(exc).__name__}: {exc}"

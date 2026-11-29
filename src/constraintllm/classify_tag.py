@@ -31,5 +31,5 @@ def classify_tag(problem_text: str, preset_constraints: list[str] | None = None,
         return list(preset_constraints)
     if llm is None:
         return []
-    raw_text = llm(CARM_TAG_CLASSIFICATION_SYSTEM_MESSAGE, problem_text, temperature=0.0)
+    raw_text = llm(CARM_TAG_CLASSIFICATION_SYSTEM_MESSAGE, problem_text, temperature=0.0, purpose="classify_tags")
     return _parse_tag_response(raw_text)

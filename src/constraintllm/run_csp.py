@@ -19,6 +19,7 @@ from .config import CARM_WITH_CONSTRAINTS_SYSTEM_MESSAGE, COT_SYSTEM_MESSAGE, OU
     TOT_THOUGHT_SYSTEM_MESSAGE, get_settings
 from .data_loader import load_induscp_records, load_retrieval_corpus
 from .embedding_retrieval import EmbeddingRetriever
+from . import llm_trace
 from .llm import get_llm
 from .profiler_tool import profiler
 from .reranker import rerank_documents
@@ -209,14 +210,14 @@ def build_method_prompt(method: str, problem_text: str, record, retrieval_corpus
     return prompt, tags, used, dropped
 
 
-def generate_code(llm, system_prompt: str, prompt: str) -> str | None:
+def generate_code(llm, system_prompt: str, prompt: str, purpose: str = "generate_code") -> str | None:
     """Generate code and retry once at low temperature if needed."""
     try:
-        response = llm(system_prompt, prompt, temperature=0.01)
+        response = llm(system_prompt, prompt, temperature=0.01, purpose=purpose)
         code = extract_python_code(response)
         if code:
             return code
-        retry_response = llm(system_prompt, prompt, temperature=0.0)
+        retry_response = llm(system_prompt, prompt, temperature=0.0, purpose=f"{purpose}_retry_no_code")
         return extract_python_code(retry_response)
     except Exception:
         # Return no code on generation timeout or API errors so the caller can skip the item.
@@ -229,12 +230,12 @@ def generate_code_for_method(method: str, llm, prompt: str) -> str | None:
     code = generate_code(llm, system_prompt, prompt)
     if code or method != "CARM":
         return code
-    return generate_code(llm, CARM_WITH_CONSTRAINTS_SYSTEM_MESSAGE, prompt)
+    return generate_code(llm, CARM_WITH_CONSTRAINTS_SYSTEM_MESSAGE, prompt, purpose="generate_code_carm_fallback")
 
 
 def generate_thought(llm, prompt: str, temperature: float) -> str:
     """Generate a short modelling plan."""
-    return llm(TOT_THOUGHT_SYSTEM_MESSAGE, prompt, temperature=temperature).strip()
+    return llm(TOT_THOUGHT_SYSTEM_MESSAGE, prompt, temperature=temperature, purpose="tot_thought").strip()
 
 
 def evaluate_candidate_quick(record, code: str, problem_text: str, llm, settings) -> int:
@@ -277,7 +278,7 @@ def generate_code_with_tot(record, problem_text: str, base_prompt: str, llm, set
         )
 
     if not thought_nodes:
-        return generate_code(llm, SYSTEM_MESSAGE_DIRECT, base_prompt)
+        return generate_code(llm, SYSTEM_MESSAGE_DIRECT, base_prompt, purpose="tot_fallback_direct")
 
     for current_level in range(max_depth):
         current_nodes = [node for node in thought_nodes if node["level"] == current_level]
@@ -288,7 +289,7 @@ def generate_code_with_tot(record, problem_text: str, base_prompt: str, llm, set
                 f"{node['content']}\n\n"
                 "Now write the final PyCSP3 code."
             )
-            code = generate_code(llm, SYSTEM_MESSAGE_DIRECT, code_prompt)
+            code = generate_code(llm, SYSTEM_MESSAGE_DIRECT, code_prompt, purpose="tot_code_from_thought")
             if not code:
                 node["score"] = -1
                 continue
@@ -367,6 +368,8 @@ def run_experiment(method: str, max_items: int = 0, problem: str = "") -> tuple[
         retrieved_examples: list[str] = []
         dropped_examples: list[str] = []
         try:
+            llm_trace.clear_context("case", "round")
+            llm_trace.set_context(problem=record.name, method=method)
             problem_text = clip_text(record.problem, settings.prompt_problem_max_chars)
             retrieval_start = time.perf_counter()
             prompt, tags, examples, dropped = build_method_prompt(method, problem_text, record, retrieval_corpus, llm,
@@ -468,6 +471,7 @@ def run_experiment(method: str, max_items: int = 0, problem: str = "") -> tuple[
         "revision_times": settings.revision_times,
         "cases_per_problem": settings.cases_per_problem,
         "max_items": max_items,
+        "llm_trace_dir": str(llm_trace.get_trace_dir()) if llm_trace.is_enabled() else None,
         "problem_filter": _parse_problem_filter(problem),
         "shard_total": _get_int_env("CONSTRAINTLLM_SHARD_TOTAL", 1),
         "shard_index": _get_int_env("CONSTRAINTLLM_SHARD_INDEX", 0),
@@ -509,6 +513,7 @@ def _run_parallel_by_shard_if_needed(method: str, max_items: int, problem: str =
         for shard_index in shard_indices:
             env = os.environ.copy()
             env["CONSTRAINTLLM_PARALLEL_WORKERS"] = "1"
+            env["CONSTRAINTLLM_RUN_TAG"] = llm_trace.get_run_tag()
             env["CONSTRAINTLLM_SHARD_TOTAL"] = str(workers)
             env["CONSTRAINTLLM_SHARD_INDEX"] = str(shard_index)
             current_pythonpath = env.get("PYTHONPATH", "").strip()
