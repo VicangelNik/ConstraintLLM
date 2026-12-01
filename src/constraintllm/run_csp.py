@@ -204,15 +204,15 @@ def build_method_prompt(method: str, problem_text: str, record, retrieval_corpus
     return prompt, tags, used, dropped
 
 
-def generate_code(llm, system_prompt: str, prompt: str) -> str | None:
+def generate_code(llm, system_prompt: str, prompt: str, extractor=extract_python_code) -> str | None:
     """Generate code and retry once at low temperature if needed."""
     try:
         response = llm(system_prompt, prompt, temperature=0.01)
-        code = extract_python_code(response)
+        code = extractor(response)
         if code:
             return code
         retry_response = llm(system_prompt, prompt, temperature=0.0)
-        return extract_python_code(retry_response)
+        return extractor(retry_response)
     except Exception:
         # Return no code on generation timeout or API errors so the caller can skip the item.
         return None
@@ -484,7 +484,7 @@ def _get_parallel_workers() -> int:
     return max(1, _get_int_env("CONSTRAINTLLM_PARALLEL_WORKERS", 1))
 
 
-def _run_parallel_by_shard_if_needed(method: str, max_items: int, problem: str = "") -> bool:
+def _run_parallel_by_shard_if_needed(method: str, max_items: int, problem: str = "", minizinc: bool = False) -> bool:
     """Spawn child shard processes from the parent process when needed."""
     workers = _get_parallel_workers()
     if workers <= 1:
@@ -521,6 +521,8 @@ def _run_parallel_by_shard_if_needed(method: str, max_items: int, problem: str =
             ]
             if problem:
                 cmd += ["--problem", problem]
+            if minizinc:
+                cmd.append("--minizinc")
             proc = subprocess.Popen(
                 cmd,
                 cwd=package_root,
@@ -580,6 +582,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-items", type=int, default=0, help="Only run the first N problems.")
     parser.add_argument("--problem", default="",
                         help="Comma-separated problem names to run (case-insensitive). Applied before --max-items.")
+    parser.add_argument("--minizinc", action="store_true",
+                        help="Generate MiniZinc models instead of PyCSP3 code (CARM only; saved as tmp/<problem>_*/user_code.mzn, not solved yet).")
     parser.add_argument("--list-problems", action="store_true", help="Print available problem names and exit.")
     return parser
 
@@ -597,7 +601,14 @@ def main() -> None:
         _validate_problem_filter(_parse_problem_filter(args.problem), records)
     except ValueError as exc:
         parser.error(str(exc))
-    if _run_parallel_by_shard_if_needed(args.method, args.max_items, args.problem):
+    if args.minizinc and args.method != "CARM":
+        parser.error("--minizinc currently supports only --method CARM")
+    if _run_parallel_by_shard_if_needed(args.method, args.max_items, args.problem, args.minizinc):
+        return
+    if args.minizinc:
+        from .run_minizinc import run_minizinc_generation
+
+        run_minizinc_generation(max_items=args.max_items, problem=args.problem)
         return
     summary, details = run_experiment(args.method, max_items=args.max_items, problem=args.problem)
     summary_path, details_path = save_experiment_outputs(summary, details)

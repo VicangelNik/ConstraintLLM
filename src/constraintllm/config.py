@@ -128,3 +128,17 @@ Rules:
 - Prefer clear variable names and simple, verifiable constraints.
 - When appropriate, consider standard PyCSP3 global constraints such as AllDifferent, Element, Count, Sum, Maximum, Minimum, Table, Cumulative, NoOverlap, Circuit, Regular, Cardinality and Lex.
 """
+
+CARM_MINIZINC_WITH_CONSTRAINTS_SYSTEM_MESSAGE = """You are an expert in constraint programming and MiniZinc.
+Convert the given problem statement into correct MiniZinc code.
+Rules:
+- Do not solve the problem manually.
+- Only output MiniZinc code in a single ```minizinc``` block.
+- Declare the instance parameters (no hard-coded values) so that they can be read from a JSON data file.
+- The code must be runnable with `minizinc model.mzn data.json`.
+- Start with `include "globals.mzn";` when using global constraints.
+- Finish with a single `solve` item.
+- Prefer clear variable names and simple, verifiable constraints.
+- When appropriate, consider standard MiniZinc global constraints such as all_different, element, count, sum, maximum, minimum, table, cumulative, disjunctive, circuit, regular, global_cardinality and lex_lesseq.
+- The statement may contain Python/PyCSP3 snippets (for example `... = data`); ignore them and write MiniZinc.
+"""

@@ -22,6 +22,19 @@ def extract_python_code(markdown_text: str | None) -> str | None:
     return None
 
 
+def extract_minizinc_code(markdown_text: str | None) -> str | None:
+    """Extract MiniZinc code from a Markdown code block."""
+    if not markdown_text:
+        return None
+    match = re.search(r"```(?:minizinc|mzn)\s*(.*?)```", markdown_text, re.DOTALL | re.IGNORECASE)
+    if match:
+        return match.group(1).strip()
+    for block in re.findall(r"```[a-zA-Z]*\s*(.*?)```", markdown_text, re.DOTALL):
+        if re.search(r"\bsolve\b", block):
+            return block.strip()
+    return None
+
+
 def dump_json(data, output_path: Path) -> None:
     """Write data to a JSON file."""
     ensure_dir(output_path.parent)
