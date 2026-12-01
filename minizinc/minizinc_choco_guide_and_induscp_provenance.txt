@@ -1,0 +1,497 @@
+=====================================================================
+ ConstraintLLM: MiniZinc + Choco Guide and IndusCP Provenance Report
+=====================================================================
+Project : ConstraintLLM (fork), branch fix/llm-error-reporting
+Date    : 2026-11-08
+Scope   : (1) Are the IndusCP problems taken from MiniZinc challenges?
+          (2) Step-by-step requirements to make the framework generate
+              MiniZinc models and solve them with Choco.
+
+Evidence labels used below:
+  [VERIFIED]  checked directly in the files of this repository
+  [WEB]       taken from a web source listed in the Sources section
+  [INFERRED]  my reasoning, not directly confirmed
+  [UNKNOWN]   could not be established
+
+
+=====================================================================
+ PART 1 - ARE THE INDUSCP PROBLEMS FROM MINIZINC CHALLENGES?
+=====================================================================
+
+ANSWER IN ONE LINE
+  No. The data do not support that claim. At most 87 of the 155
+  problems (56%) carry a MiniZinc-challenge tag, and even for those the
+  tag describes the origin of the PyCSP3 model, not of the instances
+  used for scoring.
+
+1.1 What was checked  [VERIFIED]
+  - data/induscp/problem_list.txt: 155 problems.
+  - For each problem, the header docstring of its reference model
+    data/induscp/cost_data/<Name>/<Name>.py was parsed. The headers
+    come from the PyCSP3 example library and contain "## Links" and
+    "## Tags" sections.
+  - A tag of the form mznYY (e.g. mzn10) means, by PyCSP3 library
+    convention [INFERRED from the headers], that the example was taken
+    from / modelled after the MiniZinc Challenge of year 20YY. Other tags name other sources: csplib, xcsp22, xcsp23,
+    notebook, realistic, recreational, academic, single, ghc, crafted.
+  - Problems were put in three classes:
+      A = has at least one mznYY tag
+      B = no mznYY tag, but the docstring mentions MiniZinc/mzn
+          (e.g. in a link or a remark)
+      C = no MiniZinc reference at all
+  - The same count was cross-checked against the dataset size
+    in docs/knowledge_base_license_review.md (155 test problems).
+
+1.2 Result  [VERIFIED]
+  Class A (mznYY tag)               :  87 problems
+  Class B (mentions MiniZinc only)  :   7 problems
+  Class C (no MiniZinc reference)   :  61 problems
+  Total                             : 155 problems
+
+  Challenge years among the 87 class-A problems (a problem can carry
+  several years):
+    mzn08:4, mzn09:3, mzn10:3, mzn11:9, mzn12:10, mzn13:9, mzn14:13, mzn15:6, mzn16:11, mzn17:11, mzn18:13, mzn19:8, mzn20:9, mzn21:11, mzn22:12, mzn23:11
+
+  Overlap with other collections among the 87 class-A problems:
+    also tagged csplib           : 3
+    also tagged xcsp22 or xcsp23 : 1
+  The remaining tags (realistic, recreational, academic, notebook...)
+  are category labels of the PyCSP3 library, not sources.
+
+1.3 Why "all from MiniZinc challenges" is wrong  [VERIFIED / INFERRED]
+  (a) 68 of 155 problems (44%) have no MiniZinc-challenge tag. Many are
+      CSPLib classics (e.g. GolombRuler, SocialGolfers), XCSP
+      competition problems, textbook problems, or puzzles
+      (e.g. Fillomino, PegSolitaire, Crossword).
+  (b) Some problems name MiniZinc without being challenge problems:
+      Recipe is "from the Minizinc tutorial" (tag: single).
+      TravelingPurchaser cites a model "proposed ... for the 2012
+      Minizinc Competition" but carries no mzn tag (tag: recreational).
+      [VERIFIED for these two; the other class-B problems were not
+      read in detail]
+  (c) The tag does not describe the benchmark instances. For
+      RCPSP_MAX (tag mzn10) the scored instances 1.json..4.json have
+      only 5, 6, 7 and 10 tasks; the 20-task instance 0.json (a larger
+      instance, plausibly closer to the original data [INFERRED]) has no
+      expected-output file and is never evaluated. So the scored
+      instances are small and not the challenge instances.
+      [VERIFIED for RCPSP_MAX; not checked for every problem]
+  (d) The paper's own description of the benchmark is not "MiniZinc
+      challenge". A third-party review of the paper says the problems
+      were collected from MiniZinc, XCSP, CSPLib and PyCSP3 models.
+      [WEB, secondary source, see Sources; confirm in the paper]
+
+1.4 What I could NOT confirm  [UNKNOWN]
+  - I cannot prove, from the repository alone, that a class-A problem
+    is word-for-word a challenge problem. The tag is a statement by
+    the PyCSP3 library authors.
+  - How the scored instances were made (sub-sampled, generated or
+    hand-written) is not documented in the repository.
+  - Dataset size: the repository has 155 problems, the paper reports
+    140. I did not find which 15 differ.
+
+1.5 Side findings that matter for evaluation  [VERIFIED]
+  - Test cases: 478 expected-output files exist, all of them integers.
+  - 18 problems have NO expected-output file at all, so none of their
+    cases are ever scored (they can only be counted as skipped):
+    Cargo, Crossword, Cryptanalysis, EchelonStock2, Elitserien, GBACP,
+    MagicSequence, Monomatch, PegSolitaire, RectPacking,
+    RosterSickness, RotatingWorkforce1, SlowConvergence, SocialGolfers,
+    SportsScheduling, SteelMillSlab, StripPacking, SuperNumber.
+    That leaves 137 problems that can actually be scored.
+  - Because every expected value is an integer, an integer-only solver
+    such as Choco's FlatZinc front end is not a problem for scoring.
+
+1.6 Full per-problem table  [VERIFIED]
+  Class: A/B/C as defined above. "mzn" lists the challenge years.
+  "outs" = number of expected-output files (cases that can be scored).
+
+  Problem                                Cls mzn            other tags                         outs
+  -------------------------------------- --- -------------- ---------------------------------- ----
+  Amaze                                  A   mzn12          recreational                          1
+  ArithmeticTarget                       A   mzn22          realistic                             3
+  ATSP                                   A   mzn21          realistic                             5
+  Blocks                                 A   mzn22          recreational                          5
+  BnnPlanner                             A   mzn20          realistic                             1
+  Cargo                                  A   mzn13,mzn17,mzn18 realistic                             0
+  CarpetCutting                          A   mzn11,mzn12,mzn16,mzn21 realistic,xcsp23                      1
+  Chessboard                             A   mzn23          recreational                          3
+  CityPosition                           A   mzn17          realistic                             5
+  CollectiveConstruction                 A   mzn20          realistic                             4
+  CommunityDetection                     A   mzn21          notebook,realistic                    4
+  ConcertHall                            A   mzn18          realistic                             5
+  CrosswordsOpt                          A   mzn17          recreational                          5
+  Cryptanalysis                          A   mzn16          realistic                             0
+  CVRP                                   A   mzn15          realistic                             1
+  CyclicRCPSP                            A   mzn11,mzn14    realistic                             5
+  Elitserien                             A   mzn14,mzn16,mzn18,mzn23 realistic                             0
+  Fastfood                               A   mzn11,mzn12    realistic                             1
+  FlexibleJobshop                        A   mzn13          realistic                             5
+  FreePizza                              A   mzn15          realistic                             3
+  GeneralizedPeacableQueens              A   mzn22          academic                              5
+  GfdSchedule                            A   mzn16,mzn18,mzn22 realistic                             5
+  Ghoulomb                               A   mzn10,mzn13    academic                              4
+  HRC                                    A   mzn17,mzn19    realistic                             5
+  InstructionSelection                   A   mzn15,mzn20    realistic                             1
+  ItemsetMining                          A   mzn11,mzn12,mzn13 realistic                             4
+  JapanEncoding                          A   mzn14,mzn17    realistic                             4
+  JavaRouting                            A   mzn13,mzn21    realistic                             5
+  KidneyExchange                         A   mzn19,mzn23    notebook,realistic                    5
+  LinearToProgram                        A   mzn13          realistic                             4
+  Mapping                                A   mzn15,mzn16,mzn18,mzn21 realistic                             1
+  MaximumDAG                             A   mzn16          realistic                             5
+  MedianString                           A   mzn19          realistic                             2
+  MinimalDecisionSets                    A   mzn20          realistic                             5
+  Monomatch                              A   mzn21          academic                              0
+  MQueens                                A   mzn14          academic                              3
+  MRCPSP                                 A   mzn16,mzn23    realistic                             1
+  MSPSP                                  A   mzn12          realistic                             5
+  Neighbours                             A   mzn18,mzn21    academic                              4
+  NFC                                    A   mzn16,mzn22    crafted                               1
+  OPD                                    A   mzn15,mzn17    academic,csplib                       5
+  OpenShop                               A   mzn14          realistic                             4
+  OptCrypto                              A   mzn17,mzn18,mzn21 realistic                             1
+  ParityLearning                         A   mzn12          realistic                             2
+  PAX                                    A   mzn19          realistic                             5
+  PeacableQueens                         A   mzn21          academic                              2
+  Pennies                                A   mzn23          academic                              3
+  Pentominoes                            A   mzn08,mzn11,mzn13 recreational                          5
+  PrizeCollecting                        A   mzn11,mzn16    realistic                             5
+  RACP                                   A   mzn18,mzn20    realistic                             4
+  RCPSP                                  A   mzn08,mzn13    realistic                             1
+  RCPSP_MAX                              A   mzn10          realistic                             4
+  RCPSP_WET                              A   mzn16,mzn17    realistic                             1
+  RectPacking                            A   mzn09,mzn14    academic                              0
+  RelToOntology                          A   mzn17          realistic                             5
+  RoadConstruction                       A   mzn14,mzn17    realistic                             3
+  RosterSickness                         A   mzn22          realistic                             0
+  RotatingWorkforce1                     A   mzn18,mzn19    realistic                             0
+  SdnChain                               A   mzn20          realistic                             1
+  SeatMoving                             A   mzn18,mzn21    realistic                             5
+  ShipScheduling                         A   mzn11,mzn12,mzn14 realistic                             4
+  ShortestPath                           A   mzn08          crafted                               5
+  SkillAllocation                        A   mzn20          realistic                             3
+  SlowConvergence                        A   mzn08          academic                              0
+  Speck                                  A   mzn23          academic                              2
+  Spot5                                  A   mzn14,mzn15,mzn22 realistic                             5
+  StableGoods                            A   mzn20          realistic                             4
+  StackCutstock                          A   mzn19          realistic                             2
+  StillLife                              A   mzn09          academic                              2
+  StillLifeWastage                       A   mzn12          academic                              2
+  StochasticFJSP                         A   mzn14          realistic                             1
+  StochasticVRP                          A   mzn14,mzn19    realistic                             2
+  Sugiyama                               A   mzn10          crafted                               5
+  TableLayout                            A   mzn11,mzn23    realistic                             1
+  TeamAssignment                         A   mzn18,mzn22    realistic                             5
+  TestScheduling                         A   mzn18,mzn23    csplib,realistic                      2
+  Tower                                  A   mzn20,mzn22    realistic                             4
+  Train                                  A   mzn12,mzn14,mzn18 realistic                             1
+  TravelingThief                         A   mzn23          realistic                             1
+  TTP_PV                                 A   mzn14,mzn17,mzn22 csplib,realistic                      1
+  UnitCommitment                         A   mzn23          realistic                             1
+  Vaccine                                A   mzn22          realistic                             2
+  ValveNetwork                           A   mzn23          realistic                             3
+  VRP                                    A   mzn09,mzn11,mzn12,mzn13 realistic                             4
+  WMSC                                   A   mzn21          realistic                             4
+  Wordpress                              A   mzn22          realistic                             2
+  Zephyrus                               A   mzn16,mzn19    realistic                             1
+  ACCAP                                  B   -              realistic                             3
+  GBACP                                  B   -              csplib,realistic,xcsp23               0
+  GeneralizedMKP                         B   -              realistic,xcsp23                      5
+  Mario                                  B   -              notebook,recreational                 1
+  PSP                                    B   -              csplib,realistic,xcsp23               5
+  Recipe                                 B   -              single                                5
+  TravelingPurchaser                     B   -              recreational                          5
+  AircraftAssemblyLine                   C   -              realistic,xcsp23                      5
+  Auction                                C   -              csplib,realistic                      1
+  Benzenoide                             C   -              realistic,xcsp23                      5
+  BinPacking                             C   -              recreational                          3
+  BoardColoration                        C   -              academic,notebook                     5
+  Bugs                                   C   -              recreational                          1
+  ChangeMaking                           C   -              academic                              5
+  ClockTriplet                           C   -              academic,recreational,xcsp22          3
+  CoinsGrid                              C   -              academic,recreational,xcsp22          4
+  Coloring                               C   -              recreational,xcsp23                   5
+  CookieMonster                          C   -              academic                              5
+  Crossword                              C   -              recreational,xcsp22                   0
+  CyclicBandwidth                        C   -              realistic,xcsp22                      3
+  DakotaFurniture                        C   -              single                                5
+  Diagnosis                              C   -              csplib,notebook,recreational          1
+  EchelonStock2                          C   -              csplib,realistic,xcsp22               0
+  FAPP                                   C   -              realistic                             5
+  Fillomino                              C   -              recreational                          5
+  GolombRuler                            C   -              academic,csplib,notebook              4
+  GraphColoring                          C   -              recreational                          4
+  GraphMaxAcyclic                        C   -              recreational                          5
+  HCPizza                                C   -              ghc,recreational,xcsp23               5
+  HSP                                    C   -              realistic,xcsp23                      5
+  KMedian                                C   -              recreational,xcsp23                   4
+  Knapsack                               C   -              csplib,recreational                   5
+  LargeScaleScheduling                   C   -              crafted,xcsp23                        4
+  LinearArrangement                      C   -              recreational                          4
+  MagicSequence                          C   -              academic,csplib,notebook              0
+  MultiKnapsack                          C   -              recreational                          3
+  NurseRostering                         C   -              realistic,xcsp22                      1
+  PegSolitaire                           C   -              academic,recreational,xcsp23          0
+  Photo                                  C   -              single                                5
+  ProgressiveParty                       C   -              csplib,recreational,xcsp23            5
+  PseudoBoolean                          C   -              recreational                          1
+  QuadraticAssignment                    C   -              recreational                          5
+  QueenAttacking                         C   -              academic,csplib                       2
+  Rack                                   C   -              csplib,notebook,realistic             4
+  Ramsey                                 C   -              academic,csplib                       4
+  Rehearsal                              C   -              csplib,realistic                      4
+  RotationPuzzle                         C   -              recreational                          3
+  SchedulingFS                           C   -              notebook,realistic                    4
+  SchedulingJS                           C   -              realistic                             5
+  SchedulingOS                           C   -              realistic                             5
+  SetCovering                            C   -              recreational                          5
+  SetPacking                             C   -              recreational                          5
+  SocialGolfers                          C   -              academic,csplib,notebook              0
+  SportsScheduling                       C   -              academic,csplib,notebook,xcsp22       0
+  SREFLP                                 C   -              realistic,xcsp23                      4
+  SteelMillSlab                          C   -              csplib,notebook,realistic             0
+  StripPacking                           C   -              recreational                          0
+  SuperNumber                            C   -              single                                0
+  TAL                                    C   -              realistic                             5
+  TemplateDesign                         C   -              csplib,recreational                   5
+  TrainSchedule                          C   -              recreational                          1
+  TravelingSalesman                      C   -              recreational                          5
+  TravelingTournament                    C   -              notebook,recreational                 1
+  TravelingTournamentWithPredefinedVenues C   -              recreational                          1
+  TSP_TW                                 C   -              realistic,xcsp23                      5
+  Vellino                                C   -              recreational                          4
+  Witch                                  C   -              single                                5
+  WordDesign                             C   -              realistic,xcsp23                      5
+
+Note: the tags come from the PyCSP3 example library headers
+(data/induscp/cost_data/<Name>/<Name>.py). They are metadata supplied
+by that library, not independent proof of provenance.
+
+
+=====================================================================
+ PART 2 - STEP-BY-STEP GUIDE: MINIZINC MODELS SOLVED WITH CHOCO
+=====================================================================
+
+GOAL
+  Let the LLM write MiniZinc (.mzn) models instead of PyCSP3 Python,
+  solve them with the Java solver Choco, and keep the existing scoring
+  (exact match of the integer objective against N.out).
+
+2.0 HOW CHOCO FITS IN  [WEB]
+  - Choco cannot read MiniZinc directly. MiniZinc first compiles a
+    model + data into FlatZinc; Choco's parser then reads the FlatZinc.
+  - Choco ships a Python 3 wrapper (fzn-choco.py) and launchers so that
+    the `minizinc` command can use Choco as a solver.
+  - Limitation stated in the Choco docs: the FlatZinc module supports
+    integer (and boolean) variables only. A GitHub issue reports crashes
+    on float variables. Fine here: all 478 expected values are integers
+    [VERIFIED], but a model that declares float variables will fail.
+  - Packaging has changed over versions (a single "choco-solver"
+    library contains core and parsers since 4.10.11). Always check the
+    current Choco release notes before copying version numbers from old
+    tutorials.
+  - ACE (the current PyCSP3 solver) cannot be reused: it reads XCSP3,
+    not FlatZinc [INFERRED from the ACE logs: it consumes the generated
+    user_code-N.xml]. Choco is Java, so the existing Java requirement
+    stays; no new runtime family is introduced.
+
+2.1 REQUIREMENTS CHECKLIST
+  [ ] MiniZinc (compiler + stdlib), recent 2.x release, on PATH
+  [ ] Java 8+ (already present: OpenJDK 25 found on this machine)
+  [ ] Python 3 (already present; used by the Choco wrapper)
+  [ ] Choco-solver jar with the FlatZinc parser + the fzn-choco wrapper
+  [ ] A MiniZinc solver configuration (.msc file) pointing to the
+      wrapper, so `minizinc --solver choco` works
+  [ ] A baseline solver for comparison (Gecode or OR-Tools CP-SAT,
+      both included in the MiniZinc bundle)
+  [ ] Code changes listed in step 6
+  [ ] A converted retrieval corpus (only for RAG/CARM/TOT, step 8)
+
+STEP 1 - INSTALL MINIZINC
+  macOS:   brew install --cask minizinc      (or download the bundle
+           from minizinc.org)
+  Check:   minizinc --version
+           minizinc --solvers          (lists installed solvers)
+  Note: `minizinc` was NOT found on this machine when checked.
+
+STEP 2 - INSTALL CHOCO AS A MINIZINC SOLVER
+  1. Follow the current official page "Deal with MiniZinc files" on
+     choco-solver.org (docs/parsing/minizinc). Download the Choco jar
+     and the fzn-choco.py wrapper it describes.
+  2. Create a solver configuration (choco.msc) as described there and
+     put it where MiniZinc searches for solvers (or pass it with
+     --solver <path>.msc).
+  3. Check:  minizinc --solvers     -> "choco" must appear.
+  I could not read the Choco page itself during this task (only search
+  snippets), so exact file names, paths and flags must be taken from
+  that page. [UNKNOWN: exact .msc contents]
+
+STEP 3 - SMOKE TEST WITHOUT THE LLM
+  1. Write a tiny model by hand, e.g. minimise x subject to x >= 3.
+  2. Run it with Choco:   minizinc --solver choco tiny.mzn
+  3. Write RCPSP_MAX by hand in MiniZinc (use cumulative from
+     "globals.mzn") and run it on data/induscp/cost_data/RCPSP_MAX/1.json
+     The expected objective is 9 (see 1.out).
+  4. Repeat with Gecode (--solver gecode) and compare. This proves the
+     toolchain and gives you a hand-made reference to compare the LLM
+     output against.
+
+STEP 4 - DATA FORMAT CHECK
+  - MiniZinc can read JSON data files in recent versions; verify with
+    your installed version.
+  - The instance keys must be declared as parameters in the model with
+    exactly the same names, e.g. for RCPSP_MAX:
+        array[int] of int: capacities;
+        array[int] of int: durations;
+        array[int, int] of int: requirements;
+        array[int, int] of int: precedences;
+    Nested JSON lists such as the (i, lag, j) triples must map to a 2-D
+    array. Whether each of the 155 problem formats loads cleanly has NOT
+    been tested; do a loop over all N.json files that only compiles
+    (minizinc --compile) a stub model to find the problem formats that
+    need adapting.
+  - Some problems in cost_data have custom parsers in their data/
+    folders (e.g. Bugs_Parser.py). The released N.json files are the
+    ones the pipeline uses, so those are the ones to check.
+
+STEP 5 - DECIDE HOW OUTPUT IS READ
+  - Run MiniZinc with a flag that prints the objective value, plus a
+    solver time limit, e.g.:
+        minizinc --solver choco --output-objective --time-limit 60000 \
+                 model.mzn data.json
+    (time limit in milliseconds; check flag names with minizinc --help
+    on your version.)
+  - Capture what a solved, an optimal and a timed-out run print, and
+    write the extraction regexes from that real output. Do not guess
+    them.
+  - Keep the existing rule: score = 1 only if the extracted value equals
+    the string in N.out.
+
+STEP 6 - CODE CHANGES IN THE FRAMEWORK  [VERIFIED locations]
+  Introduce one switch, e.g. CONSTRAINTLLM_BACKEND=pycsp3|minizinc
+  (default pycsp3 so nothing existing breaks), and touch these places:
+
+  File                         What to change
+  ---------------------------- ---------------------------------------
+  config.py                    All system prompts (DIRECT, COT, TOT
+                               thought, FIX, CARM variants) say PyCSP3 /
+                               Python / `data` / python model.py. Add
+                               MiniZinc versions: write a .mzn model,
+                               declare parameters with the JSON key
+                               names, use include "globals.mzn", no
+                               hard-coded instance values.
+  utils.py                     extract_python_code only matches ```python
+                               blocks or "from pycsp3 import *". Add an
+                               extractor for ```minizinc blocks.
+  run_code.py  run_program     Command is hard-wired to
+                               python3 user_code.py -data=<json> -solve
+                               and the file is user_code.py. For the
+                               new backend: write user_code.mzn and call
+                               minizinc with the Choco solver, the data
+                               file and the time limit.
+  run_code.py  extract_cost    Regex looks for cost="..." (ACE output).
+                               Add the MiniZinc objective pattern from
+                               step 5.
+  run_code.py  cleanup         delete_log_xml_files / java marker kill
+                               assume PyCSP3 files. Check they do no
+                               harm, and kill stray Choco Java processes
+                               on timeout.
+  run_code.py  build_fix_prompt Says "repairing a PyCSP3 model"; switch
+                               per backend and pass MiniZinc compiler
+                               errors (they appear on stderr).
+  run_csp.py                   Prefix texts ("PyCSP3 models") and the
+                               "Now write the final PyCSP3 code." line
+                               in the TOT flow.
+  README / outputs             Add the backend to the summary file so
+                               runs can be compared later.
+
+  No change needed: scoring by exact match, the repair loop, test case
+  collection, retries in llm.py, and the details/summary file formats.
+
+STEP 7 - FIRST EXPERIMENT: DIRECT AND COT ONLY
+  - DIRECT and COT use no retrieval, so they do not need the knowledge
+    base. Run them with --max-items 1, then a handful of problems.
+  - Watch for the typical failure causes and fix prompts, not code:
+      * model hard-codes data instead of reading parameters
+      * wrong global names (the MiniZinc analogue of the PyCSP3
+        Cumulative keyword errors seen earlier)
+      * float variables or unsupported constraints in Choco
+      * output statements that clash with the objective extraction
+  - Compare against a PyCSP3 run on the SAME problems and the SAME
+    model, otherwise the comparison says nothing about the language.
+
+STEP 8 - RETRIEVAL METHODS (RAG / CARM / TOT)
+  - data/knowledge_base.json has 149 entries whose "code" fields are
+    PyCSP3 [VERIFIED]. Showing Python examples to a model that must write
+    MiniZinc would hurt, so these methods need a MiniZinc corpus.
+  - Options:
+      (a) Translate the 149 examples with an LLM, then check each by
+          solving it. Only keep translations that compile and run.
+      (b) Build a corpus from MiniZinc benchmark/problem libraries
+          (mind their licences; the MiniZinc Challenge default is MIT
+          per the repo's own licence review, but verify per problem).
+  - The CARM tag matching uses the constraint tags in the corpus
+    ("constraints" field, PyCSP3 names such as Cumulative, AllDifferent,
+    Sum). Either keep these names in the new corpus or add a mapping to
+    the MiniZinc globals (cumulative, alldifferent, ...).
+  - Reminder from earlier analysis: with the default 12,000-character
+    budget, the best CARM/TOT examples can be dropped. The new
+    dropped_examples field in details.json shows this.
+
+STEP 9 - VALIDATE AND COMPARE SOLVERS
+  - Run the same problems with Choco, Gecode and CP-SAT and compare the
+    objective and the time. A weaker solver can fail the 60 s limit on a
+    correct model and score 0; that is a solver effect, not a model
+    effect.
+  - Keep scored instances unchanged. Their .out values were produced for
+    the PyCSP3 benchmark; they are only as trustworthy as that reference
+    [UNKNOWN: how they were generated]. Spot-check a few by solving with
+    two solvers.
+
+STEP 10 - KNOWN RISKS
+  1. Choco FlatZinc is integer-only: float models fail.
+  2. Not every MiniZinc global may be natively supported; unsupported
+     ones are decomposed by MiniZinc, which can be slow.
+  3. Satisfaction problems and string answers: all 478 expected values
+     are integers [VERIFIED], but the "my answer is" fallback in
+     extract_cost then has no MiniZinc equivalent; decide how to print
+     satisfaction results.
+  4. 18 problems have no expected output and cannot be scored
+     [VERIFIED]; the benchmark has 137 scorable problems here.
+  5. Free-tier LLM rate limits make full runs very slow; use
+     --max-items and retries (see the OpenRouter section of the README).
+  6. Repair prompts expose the expected value to the model (see
+     docs/evaluation_process.txt); results measure "revise until it
+     matches", not a blind test.
+
+SUGGESTED ORDER OF WORK
+  1) Steps 1-3 (toolchain, no code)          ~ half a day
+  2) Step 4 (data check over all problems)   ~ half a day
+  3) Steps 5-7 (code switch, DIRECT/COT)     ~ one to two days
+  4) Steps 8-9 (corpus, solver comparison)   several days
+  Estimates are rough [INFERRED].
+
+
+=====================================================================
+ SOURCES
+=====================================================================
+  - ConstraintLLM paper (arXiv 2510.05774):
+    https://arxiv.org/pdf/2510.05774
+  - ConstraintLLM paper (ACL Anthology, EMNLP 2025):
+    https://aclanthology.org/2025.emnlp-main.809
+  - Third-party summary stating the source collections
+    (secondary source):
+    https://www.themoonlight.io/review/constraintllm-a-neuro-symbolic-framework-for-industrial-level-constraint-programming
+  - Choco-solver: "Deal with MiniZinc files":
+    https://choco-solver.org/docs/parsing/minizinc/
+  - Choco-solver: "Modelling languages":
+    https://choco-solver.org/docs/parsing/
+  - choco-parsers repository:
+    https://github.com/chocoteam/choco-parsers
+  - Choco issue #1098 (MiniZinc parser, float variables):
+    https://github.com/chocoteam/choco-solver/issues/1098
+  - Repository files read: data/induscp/problem_list.txt,
+    data/induscp/cost_data/*/<Name>.py headers, statements.json,
+    docs/knowledge_base_license_review.md, docs/dataset_notes.md,
+    src/constraintllm/{config,run_code,run_csp,utils}.py
