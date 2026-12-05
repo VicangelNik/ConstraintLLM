@@ -210,13 +210,16 @@ def build_method_prompt(method: str, problem_text: str, record, retrieval_corpus
 def generate_code(llm, system_prompt: str, prompt: str, extractor=extract_python_code) -> str | None:
     """Generate code and retry once at low temperature if needed."""
     try:
+        print("[generate] calling LLM")
         response = llm(system_prompt, prompt, temperature=0.01)
         code = extractor(response)
         if code:
             return code
+        print(f"[generate] no code extracted, retrying; response start: {response[:300]!r}")
         retry_response = llm(system_prompt, prompt, temperature=0.0)
         return extractor(retry_response)
-    except Exception:
+    except Exception as exc:
+        print(f"[generate] failed: {type(exc).__name__}: {exc}")
         # Return no code on generation timeout or API errors so the caller can skip the item.
         return None
 
