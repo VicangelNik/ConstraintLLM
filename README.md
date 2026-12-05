@@ -201,11 +201,11 @@ PYTHONPATH=src python -m constraintllm.run_csp --method COT --problem CVRP,SetPa
 ### MiniZinc generation (experimental)
 
 ```bash
-PYTHONPATH=src python -m constraintllm.run_csp --method CARM --minizinc --problem SendMore
+PYTHONPATH=src python -m constraintllm.run_csp --method DIRECT --minizinc --problem SendMore
 ```
 
 Asks the LLM for a MiniZinc model (no retrieved examples) and saves it as `tmp/<problem>_*/user_code.mzn`. It is not
-solved or scored yet. Only `--method CARM` is accepted. Roadmap: `minizinc/roadmap.md`.
+solved or scored yet. Any `--method` is accepted and selects its own MiniZinc system prompt (`RAG` and `TOT` use the direct one); none retrieves examples yet. Roadmap: `minizinc/roadmap.md`.
 
 ### Retry settings
 
