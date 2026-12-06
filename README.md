@@ -2,9 +2,11 @@
 
 ## Project Overview
 
-This repository provides the open-source release package of the paper **ConstraintLLM: A Neuro-Symbolic Framework for Industrial-Level Constraint Programming**.
+This repository provides the open-source release package of the paper **ConstraintLLM: A Neuro-Symbolic Framework for
+Industrial-Level Constraint Programming**.
 
-ConstraintLLM is a neuro-symbolic framework for industrial-level constraint programming. It combines large language models with symbolic solvers for automatic CP model generation and evaluation. This release includes:
+ConstraintLLM is a neuro-symbolic framework for industrial-level constraint programming. It combines large language
+models with symbolic solvers for automatic CP model generation and evaluation. This release includes:
 
 - a minimal runnable implementation of the ConstraintLLM evaluation pipeline;
 - the released `IndusCP` dataset under `data/induscp/`;
@@ -14,6 +16,7 @@ ConstraintLLM is a neuro-symbolic framework for industrial-level constraint prog
 In this release, `CARM` is the open-source method name for the constraint-aware retrieval module described in the paper.
 
 Paper page and download link:
+
 - https://aclanthology.org/2025.emnlp-main.809/
 
 ## Project Structure
@@ -53,9 +56,11 @@ setup_venv.bat
 
 ### Solver and Java Requirement
 
-This project executes generated PyCSP3 models and therefore requires a working Java runtime for the underlying solver stack.
+This project executes generated PyCSP3 models and therefore requires a working Java runtime for the underlying solver
+stack.
 
 Recommended environment:
+
 - Python 3.10 or newer
 - Java 8 or newer
 - `java` available in `PATH`
@@ -67,7 +72,8 @@ java -version
 python --version
 ```
 
-If Java is missing, install an OpenJDK distribution first. Without Java, model execution may fail even if the LLM endpoint is correctly configured.
+If Java is missing, install an OpenJDK distribution first. Without Java, model execution may fail even if the LLM
+endpoint is correctly configured.
 Java 8 or newer is typically sufficient; Java 11 or newer is recommended for a more stable environment.
 
 ### Model Endpoint Configuration
@@ -82,7 +88,8 @@ export CONSTRAINTLLM_MODEL="gpt-5"
 
 ### Using OpenRouter
 
-Any OpenAI-compatible endpoint works, including [OpenRouter](https://openrouter.ai). Create a key at https://openrouter.ai/keys and set:
+Any OpenAI-compatible endpoint works, including [OpenRouter](https://openrouter.ai). Create a key
+at https://openrouter.ai/keys and set:
 
 ```bash
 export CONSTRAINTLLM_API_BASE="https://openrouter.ai/api/v1"
@@ -91,15 +98,19 @@ export CONSTRAINTLLM_MODEL="nvidia/nemotron-3-ultra-550b-a55b:free"
 ```
 
 Notes:
+
 - `CONSTRAINTLLM_API_BASE` must end at `/v1`. Do not append `/chat/completions`; the client adds it.
 - Never commit your key. Export it in the shell instead of writing it into files.
-- `:free` models have strict rate limits and may return 429 errors. Do not set `CONSTRAINTLLM_PARALLEL_WORKERS`, and raise the retries:
+- `:free` models have strict rate limits and may return 429 errors. Do not set `CONSTRAINTLLM_PARALLEL_WORKERS`, and
+  raise the retries:
 
   ```bash
   export CONSTRAINTLLM_REQUEST_RETRIES=5
   export CONSTRAINTLLM_REQUEST_RETRY_BACKOFF=15
   ```
-- `RAG` needs an embeddings endpoint, which OpenRouter does not provide for this setup. Point `CONSTRAINTLLM_EMBEDDING_API_BASE`, `CONSTRAINTLLM_EMBEDDING_API_KEY` and `CONSTRAINTLLM_EMBEDDING_MODEL` at an embedding provider. `DIRECT`, `COT`, `CARM` and `TOT` retrieval via tags do not need it.
+- `RAG` needs an embeddings endpoint, which OpenRouter does not provide for this setup. Point
+  `CONSTRAINTLLM_EMBEDDING_API_BASE`, `CONSTRAINTLLM_EMBEDDING_API_KEY` and `CONSTRAINTLLM_EMBEDDING_MODEL` at an
+  embedding provider. `DIRECT`, `COT`, `CARM` and `TOT` retrieval via tags do not need it.
 
 Model used in our runs: `nvidia/nemotron-3-ultra-550b-a55b:free`, `google/gemma-4-26b-a4b-it:free`.
 
@@ -134,9 +145,12 @@ curl -s https://openrouter.ai/api/v1/models | grep -o '"id":"[^"]*"' | head -50
 ```
 
 Common errors:
-- `Missing Authentication header`: the key is empty in this shell. Re-export it in the same terminal where you run the pipeline.
+
+- `Missing Authentication header`: the key is empty in this shell. Re-export it in the same terminal where you run the
+  pipeline.
 - `No module named 'openai'`: activate the virtual environment with `source .venv/bin/activate`.
-- 404 or `code_generation_failed_or_timed_out` after a fraction of a second: usually a wrong `CONSTRAINTLLM_API_BASE` or model name. The failed request's status and message are printed as `[llm] ... status=...`.
+- 404 or `code_generation_failed_or_timed_out` after a fraction of a second: usually a wrong `CONSTRAINTLLM_API_BASE` or
+  model name. The failed request's status and message are printed as `[llm] ... status=...`.
 - 429: rate limited; increase `CONSTRAINTLLM_REQUEST_RETRIES` and the backoff.
 
 ### Using Groq (free tier)
@@ -151,17 +165,21 @@ export CONSTRAINTLLM_REQUEST_RETRIES=3
 export CONSTRAINTLLM_REQUEST_RETRY_BACKOFF=30
 ```
 
-Models worth testing, in the order we suggest (list the models available to your key with `curl -s https://api.groq.com/openai/v1/models -H "Authorization: Bearer $CONSTRAINTLLM_API_KEY"`):
+Models worth testing, in the order we suggest (list the models available to your key with
+`curl -s https://api.groq.com/openai/v1/models -H "Authorization: Bearer $CONSTRAINTLLM_API_KEY"`):
 
-| Model | Notes |
-|---|---|
-| `openai/gpt-oss-120b` | Strongest general and coding model on the free list. Test first. |
-| `qwen/qwen3.8-27b` | Same family as the project's default Qwen2.5-32B. Verify the exact name with the command above. |
-| `openai/gpt-oss-20b` | Same limits as the 120b, weaker model. Useful for cheap smoke tests. |
+| Model                 | Notes                                                                                           |
+|-----------------------|-------------------------------------------------------------------------------------------------|
+| `openai/gpt-oss-120b` | Strongest general and coding model on the free list. Test first.                                |
+| `qwen/qwen3.8-27b`    | Same family as the project's default Qwen2.5-32B. Verify the exact name with the command above. |
+| `openai/gpt-oss-20b`  | Same limits as the 120b, weaker model. Useful for cheap smoke tests.                            |
 
 Notes:
-- The daily token limit is the binding one. One failing case can trigger several repair calls with long prompts, so a full benchmark run does not fit. Use `--max-items` and compare methods on the same few problems.
-- With an 8K tokens-per-minute cap, expect roughly one large request per minute. A high backoff such as 30 seconds avoids wasting retries.
+
+- The daily token limit is the binding one. One failing case can trigger several repair calls with long prompts, so a
+  full benchmark run does not fit. Use `--max-items` and compare methods on the same few problems.
+- With an 8K tokens-per-minute cap, expect roughly one large request per minute. A high backoff such as 30 seconds
+  avoids wasting retries.
 - Groq offers no embedding model in this list, so `RAG` does not work. Use `DIRECT`, `COT` or `CARM`.
 - Do not set `CONSTRAINTLLM_DISABLE_THINKING` here. It sends an extra `chat_template_kwargs` field that Groq may reject.
 - Do not set `CONSTRAINTLLM_PARALLEL_WORKERS`.
@@ -172,29 +190,47 @@ Example run:
 PYTHONPATH=src python -m constraintllm.run_csp --method CARM --max-items 1
 ```
 
-Run specific problems with `--problem` (comma-separated, case-insensitive). It is applied before `--max-items`, so `--problem CVRP,SetPacking --max-items 1` runs one problem from that set. Use `--list-problems` to see the available names.
+Run specific problems with `--problem` (comma-separated, case-insensitive). It is applied before `--max-items`, so
+`--problem CVRP,SetPacking --max-items 1` runs one problem from that set. Use `--list-problems` to see the available
+names.
 
 ```bash
 PYTHONPATH=src python -m constraintllm.run_csp --method COT --problem CVRP,SetPacking
 ```
 
+### MiniZinc generation (experimental)
+
+```bash
+PYTHONPATH=src python -m constraintllm.run_csp --method DIRECT --minizinc --problem SendMore
+```
+
+Asks the LLM for a MiniZinc model (no retrieved examples) and saves it as `tmp/<problem>_*/user_code.mzn`. It is not
+solved or scored yet. Any `--method` is accepted and selects its own MiniZinc system prompt (`RAG` and `TOT` use the direct one); none retrieves examples yet. Roadmap: `minizinc/roadmap.md`.
+
 ### Retry settings
 
 Two variables control how the pipeline reacts when a model request fails (implemented in `src/constraintllm/llm.py`):
 
-- `CONSTRAINTLLM_REQUEST_RETRIES` (default `2`): how many times a failed request is retried. A request is therefore tried at most `retries + 1` times.
-- `CONSTRAINTLLM_REQUEST_RETRY_BACKOFF` (default `5`): base wait time in seconds. The wait grows linearly: after the first failure the code waits `backoff` seconds, after the second `2 x backoff`, after the third `3 x backoff`, and so on.
+- `CONSTRAINTLLM_REQUEST_RETRIES` (default `2`): how many times a failed request is retried. A request is therefore
+  tried at most `retries + 1` times.
+- `CONSTRAINTLLM_REQUEST_RETRY_BACKOFF` (default `5`): base wait time in seconds. The wait grows linearly: after the
+  first failure the code waits `backoff` seconds, after the second `2 x backoff`, after the third `3 x backoff`, and so
+  on.
+
 ## Methods
 
 This release provides the following methods:
 
 - `DIRECT`: directly generate PyCSP3 code from the problem statement.
 - `COT`: generate PyCSP3 code with a chain-of-thought style coding prompt.
-- `RAG`: retrieve reference examples by embedding similarity between the current problem statement and the retrieval corpus.
+- `RAG`: retrieve reference examples by embedding similarity between the current problem statement and the retrieval
+  corpus.
 - `CARM`: retrieve reference examples by constraint-tag overlap.
-- `TOT`: retrieve references, generate multiple modeling plans, turn them into candidate programs, and keep the best candidate under a lightweight quick check.
+- `TOT`: retrieve references, generate multiple modeling plans, turn them into candidate programs, and keep the best
+  candidate under a lightweight quick check.
 
-The bundled knowledge base at `data/knowledge_base.json` is intended for retrieval in `RAG`, `CARM`, and `TOT`. It is not part of the `IndusCP` test set itself.
+The bundled knowledge base at `data/knowledge_base.json` is intended for retrieval in `RAG`, `CARM`, and `TOT`. It is
+not part of the `IndusCP` test set itself.
 
 ## Quick Start
 
@@ -262,9 +298,10 @@ Runtime logs are written under `logs/`:
 - Throughput and stability depend heavily on the model service and its concurrency capacity.
 - Large models may become very slow under high parallel load.
 - Some reference outputs in the released data may still require additional manual verification.
-- The retrieval knowledge base is released for research and reproduction use. It should not be treated as part of the `IndusCP` test set.
+- The retrieval knowledge base is released for research and reproduction use. It should not be treated as part of the
+  `IndusCP` test set.
 - The knowledge base provenance is documented at:
-  - `docs/knowledge_base_license_review.md`
+    - `docs/knowledge_base_license_review.md`
 
 ## Citation
 

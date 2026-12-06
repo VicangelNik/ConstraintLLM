@@ -175,10 +175,13 @@ def _carm_rerank_examples(problem_text: str, examples: list[dict], settings) -> 
 def prepare_examples(method: str, problem_text: str, record, retrieval_corpus: list[dict], llm, settings,
                      embedding_retriever: EmbeddingRetriever | None = None) -> tuple[list[dict], list[str]]:
     """Prepare retrieved examples and tags for the selected method."""
+    # Never show the model the knowledge-base entry of the problem being solved.
+    retrieval_corpus = [item for item in retrieval_corpus if item.get("name") != record.name]
     if method == "RAG":
         if embedding_retriever is None:
             raise ValueError("RAG requires an embedding retriever")
-        return embedding_retriever.topk(problem_text, settings.topk), []
+        candidates = embedding_retriever.topk(problem_text, settings.topk + 1)
+        return [item for item in candidates if item.get("name") != record.name][: settings.topk], []
     if method in {"CARM", "TOT"}:
         tags = classify_tag(problem_text, preset_constraints=record.constraints, llm=llm)
         tag_topk = settings.topk * 2 if os.environ.get("CONSTRAINTLLM_RERANK_ENDPOINT", "").strip() else settings.topk
@@ -204,16 +207,19 @@ def build_method_prompt(method: str, problem_text: str, record, retrieval_corpus
     return prompt, tags, used, dropped
 
 
-def generate_code(llm, system_prompt: str, prompt: str) -> str | None:
+def generate_code(llm, system_prompt: str, prompt: str, extractor=extract_python_code) -> str | None:
     """Generate code and retry once at low temperature if needed."""
     try:
+        print("[generate] calling LLM")
         response = llm(system_prompt, prompt, temperature=0.01)
-        code = extract_python_code(response)
+        code = extractor(response)
         if code:
             return code
+        print(f"[generate] no code extracted, retrying; response start: {response[:300]!r}")
         retry_response = llm(system_prompt, prompt, temperature=0.0)
-        return extract_python_code(retry_response)
-    except Exception:
+        return extractor(retry_response)
+    except Exception as exc:
+        print(f"[generate] failed: {type(exc).__name__}: {exc}")
         # Return no code on generation timeout or API errors so the caller can skip the item.
         return None
 
@@ -484,7 +490,7 @@ def _get_parallel_workers() -> int:
     return max(1, _get_int_env("CONSTRAINTLLM_PARALLEL_WORKERS", 1))
 
 
-def _run_parallel_by_shard_if_needed(method: str, max_items: int, problem: str = "") -> bool:
+def _run_parallel_by_shard_if_needed(method: str, max_items: int, problem: str = "", minizinc: bool = False) -> bool:
     """Spawn child shard processes from the parent process when needed."""
     workers = _get_parallel_workers()
     if workers <= 1:
@@ -521,6 +527,8 @@ def _run_parallel_by_shard_if_needed(method: str, max_items: int, problem: str =
             ]
             if problem:
                 cmd += ["--problem", problem]
+            if minizinc:
+                cmd.append("--minizinc")
             proc = subprocess.Popen(
                 cmd,
                 cwd=package_root,
@@ -580,6 +588,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-items", type=int, default=0, help="Only run the first N problems.")
     parser.add_argument("--problem", default="",
                         help="Comma-separated problem names to run (case-insensitive). Applied before --max-items.")
+    parser.add_argument("--minizinc", action="store_true",
+                        help="Generate MiniZinc models instead of PyCSP3 code (any method, no examples yet; saved as tmp/<problem>_*/user_code.mzn, not solved yet).")
     parser.add_argument("--list-problems", action="store_true", help="Print available problem names and exit.")
     return parser
 
@@ -597,7 +607,12 @@ def main() -> None:
         _validate_problem_filter(_parse_problem_filter(args.problem), records)
     except ValueError as exc:
         parser.error(str(exc))
-    if _run_parallel_by_shard_if_needed(args.method, args.max_items, args.problem):
+    if _run_parallel_by_shard_if_needed(args.method, args.max_items, args.problem, args.minizinc):
+        return
+    if args.minizinc:
+        from .run_minizinc import run_minizinc_generation
+
+        run_minizinc_generation(args.method, max_items=args.max_items, problem=args.problem)
         return
     summary, details = run_experiment(args.method, max_items=args.max_items, problem=args.problem)
     summary_path, details_path = save_experiment_outputs(summary, details)

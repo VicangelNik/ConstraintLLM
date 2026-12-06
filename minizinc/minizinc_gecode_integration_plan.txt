@@ -1,0 +1,358 @@
+=====================================================================
+ ConstraintLLM: Plan to Add a MiniZinc + Gecode Backend
+ (selectable with a flag; PyCSP3 stays the default)
+=====================================================================
+Date    : 2026-11-09
+Status  : PLAN ONLY. No code has been changed.
+Replaces: the Choco-specific parts of
+          docs/minizinc_choco_guide_and_induscp_provenance.txt
+          (Part 1 of that file, the provenance check, still applies).
+
+Evidence labels:
+  [VERIFIED]  checked in this repository during this task
+  [KNOWN]     general MiniZinc/Gecode behaviour I am relying on; confirm
+              on your installed version before depending on it
+  [INFERRED]  my reasoning
+  [UNKNOWN]   not established
+
+
+=====================================================================
+ 0. WHY GECODE IS A SIMPLER CHOICE THAN CHOCO
+=====================================================================
+  - Gecode ships inside the standard MiniZinc bundle [KNOWN]. After
+    installing MiniZinc, `minizinc --solver gecode` works with no
+    wrapper script, no jar and no .msc file. The whole "install Choco"
+    step of the earlier guide disappears.
+  - Gecode implements many global constraints natively (all_different,
+    cumulative, circuit, table, ...) [KNOWN], which matters for these
+    problems.
+  - Gecode is a native C++ solver, not Java. The existing Java handling
+    in the pipeline (see section 1) then only matters for the PyCSP3
+    backend.
+  - Cost of the choice: Gecode may be slower than ACE or CP-SAT on large
+    instances, so a correct model can miss the time limit and score 0.
+    That is a solver effect, not a model effect.
+
+
+=====================================================================
+ 1. WHERE THE FRAMEWORK IS TIED TO PYCSP3  [VERIFIED: full search]
+=====================================================================
+I searched src/, scripts/, configs/, setup files and the data. Every
+coupling found:
+
+ A. src/constraintllm/config.py
+    - Lines ~84-130: five system prompts. DIRECT, COT, TOT-thought, FIX
+      and CARM-with-constraints all say "PyCSP3", "Python code", "read
+      the instance from `data`" and "python model.py -data=<file.json>
+      -solve". CARM_TAG_CLASSIFICATION is generic (it only lists tag
+      names), but its examples are PyCSP3 constraint names.
+    - Settings dataclass + get_settings(): no field for a backend or a
+      solver yet.
+
+ B. src/constraintllm/utils.py
+    - extract_python_code (lines 13-22): only accepts ```python blocks
+      or text containing "from pycsp3 import *".
+    - collect_case_pairs (lines 37-45): generic (globs *.json, pairs
+      with .out). No change needed.
+
+ C. src/constraintllm/run_code.py
+    - run_program (100-138): writes user_code.py; adds -Xmx4g to
+      JAVA_TOOL_OPTIONS; after the run calls kill_java_by_markers and
+      delete_log_xml_files. The process group is also terminated, which
+      should already stop minizinc and its child solver process.
+    - extract_cost (141-148): regex cost="..." (ACE output) with a
+      "my answer is" fallback.
+    - evaluate_generated_code (line ~213): hard-wired command
+      ["python3", user_code.py, "-data=<json>", "-solve"].
+    - build_fix_prompt (150+): generic text, but it is sent with the
+      PyCSP3 FIX system message.
+    - Timeout handling: process.communicate(timeout=time_limit) kills
+      the run and returns "Timeout". With MiniZinc's own --time-limit
+      the solver stops by itself and prints the best solution so far, so
+      the two timeouts behave differently (see Step 8).
+
+ D. src/constraintllm/run_csp.py
+    - Line ~86: reference prefix says "reference problems and PyCSP3
+      models".
+    - Line ~247: TOT prompt says "Now write the final PyCSP3 code."
+    - Summary dict (~line 420): no backend/solver fields; output file
+      names do not include the backend.
+
+ E. src/constraintllm/delete_log.py
+    - Deletes *.log and *.xml only. MiniZinc leaves .fzn/.ozn files if
+      the command keeps them.
+
+ F. src/constraintllm/classify_tag.py, tag_based_retrieval.py,
+    embedding_retrieval.py, llm.py, reranker.py, data_loader.py,
+    dataset_classes.py: language-independent. No change needed.
+
+ G. scripts/ and setup
+    - scripts/check_env.sh imports pycsp3 (and uses `mktemp
+      --suffix=.py`, which GNU mktemp supports but macOS's BSD mktemp
+      does not [KNOWN]; it may already fail on your Mac).
+    - requirements.txt keeps pycsp3 (still needed for the default
+      backend). MiniZinc is a system program, not a pip package.
+    - configs/*.yaml and model.example.env: no code reads them
+      (no yaml loading found in src/) [VERIFIED]. Documentation only.
+
+ H. DATA (the biggest coupling)
+    1. Problem statements. 90 of 155 statements in statements.json
+       contain a ```python block; 75 contain a "Data Input Code"
+       snippet such as
+           capacities, durations, requirements, precedences = data
+       This is the PyCSP3 convention: `data` is the loaded JSON and is
+       unpacked by position. Variable names equal the JSON keys, in
+       order, in 64 of those 75 problems; 11 differ (for example
+       PseudoBoolean, Diagnosis, NurseRostering, TravelingThief,
+       DakotaFurniture, Fastfood, SdnChain use other names than their
+       JSON keys). 80 statements have no such snippet and describe the
+       input only in prose.
+    2. Instance JSON files (792 files). Facts found:
+         - 777 have an object at the top level, 15 have a list.
+           MiniZinc JSON data must be an object [KNOWN].
+         - 35 problems (142 files) contain nested lists of unequal
+           length, or a list at the top level. MiniZinc arrays must be
+           rectangular [KNOWN], so these cannot be loaded as they are.
+           (My check treats any nested lists of different lengths as
+           non-rectangular, so a few may be false alarms.)
+         - 8 problems contain strings, 1 (Tower) contains floats and 5
+           contain null values. MiniZinc JSON has no null [KNOWN].
+         - All keys are valid identifiers, so naming is not a problem.
+    3. Retrieval corpus: 138 of 149 knowledge_base.json entries mention
+       Python/PyCSP3 and all "code" fields are PyCSP3.
+    4. Reference solutions in cost_data/<Name>/<Name>.py are PyCSP3
+       only. There is no MiniZinc reference for any problem.
+
+ I. What does NOT change
+    Scoring by exact match of the printed integer to N.out (all 478
+    expected values are integers [VERIFIED]), the repair loop, test case
+    collection, LLM retries, the details/summary file shape (plus new
+    fields), the retrieved_examples / dropped_examples reporting.
+
+
+=====================================================================
+ 2. DESIGN: ONE SWITCH, ONE BACKEND OBJECT
+=====================================================================
+Flag (environment variables, in line with the existing style):
+
+    CONSTRAINTLLM_BACKEND=pycsp3        (default; nothing changes)
+    CONSTRAINTLLM_BACKEND=minizinc
+    CONSTRAINTLLM_MZN_SOLVER=gecode     (default when backend=minizinc)
+    CONSTRAINTLLM_MINIZINC_BIN=minizinc (path to the executable)
+
+New module src/constraintllm/backends.py with two implementations of
+the same small interface:
+
+    name                 "pycsp3" | "minizinc"
+    language_label       "PyCSP3" | "MiniZinc"
+    code_file_name       "user_code.py" | "user_code.mzn"
+    system prompts       direct / cot / tot_thought / fix / carm
+    extract_code(text)   Python block | ```minizinc block
+    build_command(code_path, data_path, settings)
+    extract_cost(stdout)
+    cleanup_patterns     *.log *.xml | *.fzn *.ozn *.log
+    describe_data(json)  PyCSP3: nothing | MiniZinc: parameter block
+
+Every place in section 1 (A-E) then asks the backend object instead of
+hard-coding PyCSP3. The default backend must reproduce today's behaviour
+exactly; that is the regression test (Step 11).
+
+
+=====================================================================
+ 3. STEP-BY-STEP PLAN
+=====================================================================
+
+STEP 1 - Install and prove the toolchain (no code)
+  1. Install MiniZinc (bundle includes Gecode):
+         brew install --cask minizinc      # or download from minizinc.org
+  2. Check:   minizinc --version
+              minizinc --solvers            # "gecode" must be listed
+  3. Hand-write RCPSP_MAX in MiniZinc (use `include "globals.mzn";` and
+     `cumulative`). Run on data/induscp/cost_data/RCPSP_MAX/1.json..4.json
+         minizinc --solver gecode model.mzn data.json
+     Expected objectives: 9, 11, 13, 19 (the .out files).
+  4. Note exactly how the JSON must look for the model to read it
+     (parameter names = JSON keys; the (i, lag, j) precedence triples
+     become a 2-D array). Keep this model: it is your hand-made reference
+     and the first end-to-end test.
+  Done when: all four instances print the expected objective.
+
+STEP 2 - Record the real output formats
+  Run the hand-written model in four situations and save stdout/stderr:
+    a) optimal solution found      b) time limit hit with a solution
+    c) time limit hit, no solution d) compile error (typo in the model)
+    e) unsatisfiable
+  Check which flags exist on your version:
+         minizinc --help | grep -i -E "objective|time-limit|statistics"
+  Candidate command [KNOWN, verify]:
+         minizinc --solver gecode --output-objective --time-limit 60000 \
+                  model.mzn data.json
+  Write the objective regex and the "proved optimal" marker from this
+  real output, not from memory.
+
+STEP 3 - Settings and the flag (config.py)
+  Add to Settings: backend, mzn_solver, minizinc_bin. Read them in
+  get_settings() with the existing helper style. Validate the backend
+  value and raise a clear error for anything other than pycsp3/minizinc.
+  Default stays pycsp3.
+
+STEP 4 - Create backends.py
+  Implement the interface from section 2.
+  - PyCSP3 backend: move the current prompts, extract_python_code,
+    command and cost regex into it unchanged.
+  - MiniZinc backend: new prompts (Step 6), ```minizinc extractor
+    (also accept an untagged block that contains "solve"), the command
+    from Step 2 and the cost regex from Step 2.
+
+STEP 5 - Wire the backend into the code (small edits)
+  utils.py         keep extract_python_code; the backend's extractor
+                   calls it or the new one.
+  run_code.py      - run_program: file name and cleanup from the
+                     backend; keep the Java options only for pycsp3;
+                     keep the process-group kill (it also stops child
+                     solvers); add the solver's process name to the
+                     marker kill if stray processes appear.
+                   - extract_cost -> backend.extract_cost.
+                   - evaluate_generated_code line ~213: command from
+                     backend.build_command.
+                   - Python-side timeout = time_limit + a short grace
+                     (for example 10 s) when the backend passes its own
+                     --time-limit, so MiniZinc can print its best
+                     solution before being killed.
+                   - fix prompt: use backend.fix system prompt; pass
+                     compiler messages (stderr) as they come.
+  run_csp.py       - prefix text uses backend.language_label.
+                   - TOT line ~247 uses the label.
+                   - generate_code* uses backend prompts.
+  delete_log.py    accept the pattern list from the backend.
+
+STEP 6 - Prompts for the MiniZinc backend
+  Write the five prompts with these rules:
+    - Output exactly one ```minizinc block, nothing else.
+    - Use `include "globals.mzn";` for global constraints.
+    - Do NOT hard-code instance values; declare parameters that match
+      the data names given below (use `array[int] of int: x;` style
+      declarations so sizes come from the data file) [KNOWN, verify].
+    - Finish with a single `solve minimize ...;` / `maximize` line.
+    - Do not add output statements that print other numbers (the
+      objective is read via the flag).
+  Include a generated "Data interface" block in the prompt, built
+  automatically from the first instance JSON of the problem: each key,
+  its type, and its array dimensions, e.g.
+      capacities  : array of int, length 2
+      precedences : 2-D array of int, 4 x 3
+  This replaces the PyCSP3 "Data Input Code" snippet and removes the
+  ambiguity in the 11 problems whose snippet names differ from the JSON
+  keys.
+  For the MiniZinc backend, strip the ```python "Data Input Code" block
+  from the statement text before it goes into the prompt, because it
+  describes `data` unpacking that does not exist in MiniZinc.
+
+STEP 7 - Data compatibility layer
+  Write a function that checks, for every instance JSON, whether it can
+  be used as MiniZinc data and, when possible, converts it:
+    - top-level list -> not directly usable; skip (15 files) or wrap
+      with the names from the "Data Input Code" snippet (only where the
+      snippet exists).
+    - ragged nested lists, null values, floats -> mark the problem
+      "unsupported for minizinc" in the first version.
+    - strings -> test one problem to see whether it loads.
+  Produce a coverage report: how many of the 137 scorable problems (155
+  minus the 18 without .out files [VERIFIED]) are usable. Expect only
+  part of the benchmark at first (35 problems are affected by ragged or
+  list data). Run only supported problems; record the skipped ones in
+  the summary so the comparison with PyCSP3 is honest (use the same
+  problem subset for both backends).
+
+STEP 8 - Scoring policy (decide before running)
+  Keep: score = 1 only if the extracted objective equals N.out exactly.
+  Decide and document:
+    - Timeout with a feasible but unproven solution: PyCSP3 currently
+      scores such a run as a failure (it is killed, no output). With
+      MiniZinc the best-so-far objective is printed. Recommended: apply
+      the same rule to both, i.e. count it only if it matches N.out.
+    - Satisfaction problems: the old "my answer is" fallback has no
+      MiniZinc equivalent; all current expected values are integers, so
+      only an objective or a printed integer is needed.
+    - Unsatisfiable or compile error: score 0, and the message goes into
+      the repair prompt (this is what the repair loop is for).
+
+STEP 9 - Retrieval methods (RAG / CARM / TOT)
+  The knowledge base is PyCSP3 code, so with backend=minizinc:
+    - First version: allow only DIRECT and COT; raise a clear error for
+      RAG/CARM/TOT unless a MiniZinc corpus is set.
+    - Later: point CONSTRAINTLLM_RETRIEVAL_CORPUS at a MiniZinc corpus
+      (translate the 149 entries with an LLM and keep only those that
+      compile and solve; or build one from MiniZinc benchmark sources,
+      checking licences). Keep the "constraints" tag names so CARM's tag
+      matching still works.
+  Fix the prefix texts (Step 5) so examples are labelled MiniZinc.
+
+STEP 10 - Output files
+  Add "backend" and "solver" to the summary and put the backend in the
+  file name, e.g. induscp_<time>_<method>_<backend>_<model>_summary.json,
+  so PyCSP3 and MiniZinc runs never get mixed up. Add "backend_skipped"
+  (problems excluded in Step 7).
+
+STEP 11 - Tests
+  1. Unit tests (no LLM, no network): backend selection and validation;
+     both extractors on sample markdown; cost regex on the saved
+     outputs from Step 2; the data compatibility check on a few known
+     files (RCPSP_MAX ok, one ragged problem flagged).
+  2. Regression for the default backend: run the mocked-LLM script
+     used earlier for DIRECT/CARM/TOT with CONSTRAINTLLM_BACKEND unset
+     and confirm identical results and the same details fields.
+  3. End-to-end for MiniZinc with a mocked LLM that returns the
+     hand-written RCPSP_MAX model from Step 1: expect 4/4 and the same
+     objectives.
+  4. Real model, DIRECT, RCPSP_MAX, --max-items 1.
+
+STEP 12 - Docs and scripts
+  README: new "MiniZinc backend" section (install, the three variables,
+  what is supported, the problem subset). scripts/check_env.sh: check
+  pycsp3 only when the backend is pycsp3, check `minizinc --version`
+  otherwise, and replace `mktemp --suffix` with a form that works on
+  macOS. requirements.txt: no change.
+
+STEP 13 - First comparison run
+  Same problems, same model, same retries for both backends, DIRECT then
+  COT. Report solved counts per backend, the number of repair calls and
+  time, and the Step 7 coverage. Use several runs per setting; earlier
+  runs showed the same method can pass and fail on repeat.
+
+
+=====================================================================
+ 4. RISKS AND OPEN QUESTIONS
+=====================================================================
+  1. Data coverage (Step 7) is the main limit: 35 problems have ragged
+     or list data [VERIFIED]. Handling them means per-problem data
+     conversion, which is real work, not a quick fix.
+  2. Statement text is PyCSP3-flavoured for 90 of 155 problems
+     [VERIFIED]; the stripping rule in Step 6 is a heuristic and should
+     be spot-checked on several statements.
+  3. Gecode speed: correct models can time out. Compare with another
+     MiniZinc solver (for example OR-Tools CP-SAT, included in the
+     bundle [KNOWN]) before drawing conclusions about the models.
+  4. The expected values were produced for the PyCSP3 benchmark; how
+     they were generated is not documented [UNKNOWN]. A mismatch could
+     be a wrong reference rather than a wrong model. Spot-check some with
+     two solvers.
+  5. The repair prompt includes the expected output, so results measure
+     "revise until it matches", not a blind test (see
+     docs/evaluation_process.txt).
+  6. Exact MiniZinc flags and the JSON data rules are marked [KNOWN]; a
+     version difference could change Steps 2 and 4.
+  7. Free-tier LLM limits make large runs slow; use --max-items and the
+     retry settings from the README.
+
+
+=====================================================================
+ 5. ESTIMATED EFFORT  [INFERRED]
+=====================================================================
+  Steps 1-2 (toolchain, formats)             about half a day
+  Steps 3-6 (flag, backend, prompts)         one to two days
+  Step 7 (data check + coverage report)      half a day; conversion of
+                                             the 35 affected problems
+                                             is separate and open-ended
+  Steps 8-12 (policy, tests, docs)           about one day
+  Step 13 + corpus translation (Step 9)      several days

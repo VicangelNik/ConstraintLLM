@@ -72,7 +72,7 @@ def get_settings() -> Settings:
         prompt_problem_max_chars=_get_int_env("CONSTRAINTLLM_PROMPT_PROBLEM_MAX_CHARS", 12000),
         retrieval_example_problem_max_chars=_get_int_env("CONSTRAINTLLM_RETRIEVAL_EXAMPLE_PROBLEM_MAX_CHARS", 1800),
         retrieval_example_code_max_chars=_get_int_env("CONSTRAINTLLM_RETRIEVAL_EXAMPLE_CODE_MAX_CHARS", 2800),
-        retrieval_total_max_chars=_get_int_env("CONSTRAINTLLM_RETRIEVAL_TOTAL_MAX_CHARS", 12000),
+        retrieval_total_max_chars=_get_int_env("CONSTRAINTLLM_RETRIEVAL_TOTAL_MAX_CHARS", 30000),
         fix_problem_max_chars=_get_int_env("CONSTRAINTLLM_FIX_PROBLEM_MAX_CHARS", 4000),
         fix_code_max_chars=_get_int_env("CONSTRAINTLLM_FIX_CODE_MAX_CHARS", 6000),
         fix_input_max_chars=_get_int_env("CONSTRAINTLLM_FIX_INPUT_MAX_CHARS", 2500),
@@ -128,3 +128,51 @@ Rules:
 - Prefer clear variable names and simple, verifiable constraints.
 - When appropriate, consider standard PyCSP3 global constraints such as AllDifferent, Element, Count, Sum, Maximum, Minimum, Table, Cumulative, NoOverlap, Circuit, Regular, Cardinality and Lex.
 """
+
+MINIZINC_SYSTEM_MESSAGE_DIRECT = """You are an expert in constraint programming and MiniZinc.
+Convert the given problem statement into correct MiniZinc code.
+Rules:
+- Do not solve the problem manually.
+- Only output MiniZinc code in a single ```minizinc``` block.
+- Declare the instance parameters (no hard-coded values) so that they can be read from a JSON data file.
+- The code must be runnable with `minizinc model.mzn data.json`.
+- Start with `include "globals.mzn";` when using global constraints.
+- Finish with a single `solve` item.
+- The statement may contain Python/PyCSP3 snippets (for example `... = data`); ignore them and write MiniZinc.
+- Prefer clear variable names and simple, verifiable constraints.
+"""
+
+MINIZINC_COT_SYSTEM_MESSAGE = """You are an expert in constraint programming and MiniZinc.
+Think carefully before coding, but only return the final MiniZinc code in a single ```minizinc``` block.
+Rules:
+- Do not reveal hidden reasoning.
+- Do not solve the instance manually.
+- Declare the instance parameters (no hard-coded values) so that they can be read from a JSON data file.
+- The code must be runnable with `minizinc model.mzn data.json`.
+- Start with `include "globals.mzn";` when using global constraints.
+- Finish with a single `solve` item.
+- The statement may contain Python/PyCSP3 snippets (for example `... = data`); ignore them and write MiniZinc.
+"""
+
+MINIZINC_CARM_SYSTEM_MESSAGE = """You are an expert in constraint programming and MiniZinc.
+Convert the given problem statement into correct MiniZinc code.
+Rules:
+- Do not solve the problem manually.
+- Only output MiniZinc code in a single ```minizinc``` block.
+- Declare the instance parameters (no hard-coded values) so that they can be read from a JSON data file.
+- The code must be runnable with `minizinc model.mzn data.json`.
+- Start with `include "globals.mzn";` when using global constraints.
+- Finish with a single `solve` item.
+- The statement may contain Python/PyCSP3 snippets (for example `... = data`); ignore them and write MiniZinc.
+- Prefer clear variable names and simple, verifiable constraints.
+- When appropriate, consider standard MiniZinc global constraints such as all_different, element, count, sum, maximum, minimum, table, cumulative, disjunctive, circuit, regular, global_cardinality and lex_lesseq.
+"""
+
+# Same method-to-prompt mapping as the PyCSP3 flow (RAG and TOT use the direct prompt).
+MINIZINC_SYSTEM_MESSAGES = {
+    "DIRECT": MINIZINC_SYSTEM_MESSAGE_DIRECT,
+    "COT": MINIZINC_COT_SYSTEM_MESSAGE,
+    "RAG": MINIZINC_SYSTEM_MESSAGE_DIRECT,
+    "CARM": MINIZINC_CARM_SYSTEM_MESSAGE,
+    "TOT": MINIZINC_SYSTEM_MESSAGE_DIRECT,
+}
