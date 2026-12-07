@@ -11,7 +11,7 @@ Goal: let the framework generate, run and score MiniZinc models next to PyCSP3, 
 
 ## Branch 1 (this branch): generation only
 - **Status:** Pending
-- **Scope:** `--minizinc` with any `--method`; MiniZinc system prompt; statement only, no examples.
+- **Scope:** `--minizinc` with any `--method`; MiniZinc system prompt; statements read from `data_minizinc/`; no examples.
 - **Output:** `tmp/<problem>_<pid>_<ms>/user_code.mzn`. No solving, no scoring.
 - **Files:** `config.py`, `utils.py` (`extract_minizinc_code`), `run_minizinc.py`, `run_csp.py`.
 - **Done when:** one `.mzn` file per selected problem; default path unchanged.

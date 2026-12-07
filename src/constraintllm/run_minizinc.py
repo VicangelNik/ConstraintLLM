@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from .config import MINIZINC_SYSTEM_MESSAGES, get_settings
+from .config import MINIZINC_DATA_ROOT, MINIZINC_SYSTEM_MESSAGES, get_settings
 from .data_loader import load_induscp_records
 from .llm import get_llm
 from .run_code import get_isolated_tmp_dir
@@ -20,7 +20,7 @@ def run_minizinc_generation(method: str, max_items: int = 0, problem: str = "") 
     settings = get_settings()
     print(f"[minizinc] method={method}")
     llm = get_llm(settings)
-    records = _slice_records(load_induscp_records(), max_items, problem)
+    records = _slice_records(load_induscp_records(data_root=MINIZINC_DATA_ROOT), max_items, problem)
     saved: list[Path] = []
     for record in tqdm(records, total=len(records)):
         # No retrieved examples for any method yet: the knowledge base holds PyCSP3 code only.

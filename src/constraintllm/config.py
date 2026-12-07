@@ -6,6 +6,7 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 DATA_ROOT = PACKAGE_ROOT / "data" / "induscp"
+MINIZINC_DATA_ROOT = PACKAGE_ROOT / "data_minizinc" / "induscp"
 OUTPUT_ROOT = PACKAGE_ROOT / "outputs"
 TMP_ROOT = PACKAGE_ROOT / "tmp"
 
