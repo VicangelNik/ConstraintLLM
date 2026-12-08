@@ -10,7 +10,23 @@
 
 - retrieval knowledge base used by `RAG` and `CARM` and `TOT`
 - source file for open-source release: `data/csp_train_data4.json`
-- current size: 1 entry
+- current size: 149 entries; 5 have MiniZinc code (table below), the rest still have PyCSP3 code
+
+## MiniZinc models and their source in `knowledge_base.json`
+
+| Problem            | Source                                                                                                                         | Checked with Gecode            |
+|--------------------|--------------------------------------------------------------------------------------------------------------------------------|--------------------------------|
+| SendMore           | AI-written (Claude Opus 5.5)                                                                                                   | 4/4 instances match `N.out`    |
+| Alpha              | Hakan Kjellerstrand, MIT licence: https://github.com/hakank/hakank/blob/master/minizinc/crypto.mzn                             | Known solution (a=5, b=13, …)  |
+| AnotherMagicSquare | Hakan Kjellerstrand, MIT licence: https://github.com/hakank/hakank/blob/master/minizinc/another_kind_of_magic_square.mzn       | n=3 solved (8 solutions)       |
+| MagicHexagon       | AI-written (Claude Opus 5.5), translated from the PyCSP3 entry; no MiniZinc version in Hakan's repository                      | n=3/s=1 and n=4/s=3 solved     |
+| CryptoPuzzle       | AI-written (Claude Opus 5.5), translated from the PyCSP3 entry; Hakan's models only solve the fixed SEND+MORE=MONEY puzzle     | SEND+MORE, CROSS+ROADS, NO+NO  |
+
+Notes:
+
+- Hakan's models are copied unchanged.
+- `CryptoPuzzle` takes each word as alphabet positions (`a = 1`, ...), because MiniZinc cannot read letters from strings.
+- Only the `code` field was converted to MiniZinc; the `problem` texts are still the original PyCSP3 descriptions (Python data snippets, PyCSP3 input formats).
 
 ## Notes
 
