@@ -1,29 +1,31 @@
 % Cryptarithm: word1 + word2 = word3
 include "alldifferent.mzn";
 
-int: L;                              % number of distinct letters
-array[int] of int: w1;               % word1 as letter ids
-array[int] of int: w2;
-array[int] of int: w3;
+array[1..3] of string: words;        % [word1, word2, word3], lowercase
+
+% distinct letters in order of first appearance
+array[int] of string: chars = [c | w in words, c in string_split(w, "")];
+array[int] of string: letters = [chars[i] | i in index_set(chars) where not exists(j in 1..i-1)(chars[j] = chars[i])];
+int: L = length(letters);
+
+% position of a letter in `letters`
+function int: id(string: c) = sum(k in 1..L where letters[k] = c)(k);
 
 array[1..L] of var 0..9: d;          % digit assigned to each letter
 
-% numeric value of a word, given as a list of letter ids
-function var int: val(array[int] of int: w) =
-  sum(i in index_set(w))(d[w[i]] * pow(10, length(w) - i));
+% numeric value of a word
+function var int: val(string: w) =
+  let { array[int] of string: cs = string_split(w, ""); int: n = length(cs) }
+  in sum(i in 1..n)(d[id(cs[i])] * pow(10, n - i));
 
-var int: v1 = val(w1);
-var int: v2 = val(w2);
-var int: v3 = val(w3);
+var int: v3 = val(words[3]);
 
 constraint alldifferent(d);
 
 % leading letters cannot be zero
-constraint d[w1[min(index_set(w1))]] != 0;
-constraint d[w2[min(index_set(w2))]] != 0;
-constraint d[w3[min(index_set(w3))]] != 0;
+constraint forall(w in words)(d[id(string_split(w, "")[1])] != 0);
 
-constraint v1 + v2 = v3;
+constraint val(words[1]) + val(words[2]) = v3;
 
 solve satisfy;
 

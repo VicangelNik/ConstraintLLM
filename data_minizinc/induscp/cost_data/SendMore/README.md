@@ -14,7 +14,7 @@ Satisfaction problem, so the expected output (`N.out`) is the numeric value of w
 
 ## Execution
 
-python SendMore.py -data=0.json -solve
+minizinc --solver gecode SendMore.mzn 0.json
 
 ## Model
 

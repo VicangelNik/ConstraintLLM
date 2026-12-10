@@ -198,14 +198,23 @@ names.
 PYTHONPATH=src python -m constraintllm.run_csp --method COT --problem CVRP,SetPacking
 ```
 
-### MiniZinc generation (experimental)
+### MiniZinc backend (experimental)
 
 ```bash
 PYTHONPATH=src python -m constraintllm.run_csp --method DIRECT --minizinc --problem SendMore
 ```
 
-Asks the LLM for a MiniZinc model (no retrieved examples) and saves it as `tmp/<problem>_*/user_code.mzn`. It is not
-solved or scored yet. Any `--method` is accepted and selects its own MiniZinc system prompt (`RAG` and `TOT` use the direct one); none retrieves examples yet. Roadmap: `minizinc/roadmap.md`.
+Asks the LLM for a MiniZinc model, saves it as `tmp/<problem>_*/user_code.mzn`, runs it on every instance with
+`minizinc --solver gecode --output-objective --time-limit <ms> user_code.mzn N.json` and scores an exact match with
+`N.out`, as for PyCSP3. Problems are read from `data_minizinc/` (only `SendMore` is prepared). The answer is read from
+the last solution printed: a `my answer is <value>` line, else `_objective = <value>`. Outputs go to
+`outputs/induscp_<time>_<method>_minizinc_<model>_{summary,details}.json`.
+
+- `CONSTRAINTLLM_MINIZINC_BIN`: MiniZinc executable (default: `minizinc` on `PATH`, then the macOS MiniZincIDE bundle).
+- The solver is always Gecode.
+- `CONSTRAINTLLM_TIME_LIMIT` is passed to MiniZinc as `--time-limit`; Python stops the run 10 seconds later.
+- Any `--method` selects its own MiniZinc system prompt (`RAG` and `TOT` use the direct one). No retrieved examples
+  and no repair loop yet. Roadmap: `minizinc/roadmap.md`.
 
 ### Retry settings
 
@@ -256,6 +265,22 @@ Run a minimal `TOT` example:
 
 ```bash
 PYTHONPATH=src python -m constraintllm.run_csp --method TOT --max-items 1
+```
+
+Run the MiniZinc backend (MiniZinc model, solved with Gecode; see [MiniZinc backend](#minizinc-backend-experimental)).
+Add `--minizinc` to any method; only `SendMore` is prepared under `data_minizinc/`:
+
+```bash
+PYTHONPATH=src python -m constraintllm.run_csp --method DIRECT --minizinc --problem SendMore
+PYTHONPATH=src python -m constraintllm.run_csp --method COT --minizinc --problem SendMore
+PYTHONPATH=src python -m constraintllm.run_csp --method CARM --minizinc --problem SendMore
+```
+
+With a MiniZinc executable that is not on `PATH`:
+
+```bash
+CONSTRAINTLLM_MINIZINC_BIN=/path/to/minizinc \
+  PYTHONPATH=src python -m constraintllm.run_csp --method DIRECT --minizinc --problem SendMore
 ```
 
 ## Full Experiment Examples

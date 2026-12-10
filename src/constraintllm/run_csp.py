@@ -9,7 +9,6 @@ import sys
 import time
 from dataclasses import replace
 from pathlib import Path
-
 from tqdm import tqdm
 
 from .classify_tag import classify_tag
@@ -589,7 +588,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--problem", default="",
                         help="Comma-separated problem names to run (case-insensitive). Applied before --max-items.")
     parser.add_argument("--minizinc", action="store_true",
-                        help="Generate MiniZinc models instead of PyCSP3 code (any method, no examples yet; saved as tmp/<problem>_*/user_code.mzn, not solved yet).")
+                        help="Generate MiniZinc models instead of PyCSP3 code, run them with MiniZinc and Gecode and score them "
+                             "(any method, no examples, no repair yet; problems from data_minizinc/).")
     parser.add_argument("--list-problems", action="store_true", help="Print available problem names and exit.")
     return parser
 
@@ -610,9 +610,13 @@ def main() -> None:
     if _run_parallel_by_shard_if_needed(args.method, args.max_items, args.problem, args.minizinc):
         return
     if args.minizinc:
-        from .run_minizinc import run_minizinc_generation
+        from .run_minizinc import run_minizinc_experiment, save_minizinc_outputs
 
-        run_minizinc_generation(args.method, max_items=args.max_items, problem=args.problem)
+        summary, details = run_minizinc_experiment(args.method, max_items=args.max_items, problem=args.problem)
+        summary_path, details_path = save_minizinc_outputs(summary, details)
+        print(f"Summary saved to: {summary_path}")
+        print(f"Details saved to: {details_path}")
+        print(f"Total score: {summary['total_score']}/{summary['total_cases']}")
         return
     summary, details = run_experiment(args.method, max_items=args.max_items, problem=args.problem)
     summary_path, details_path = save_experiment_outputs(summary, details)
