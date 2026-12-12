@@ -1,0 +1,6 @@
+% Puzzle BASE + BALL = GAMES. Each distinct letter gets an id 1..L in order of first appearance:
+% B=1, A=2, S=3, E=4, L=5, G=6, M=7. w1, w2, w3 are the words written as letter ids, most significant letter first.
+L = 7;
+w1 = [1, 2, 3, 4];          % BASE
+w2 = [1, 2, 5, 5];          % BALL
+w3 = [6, 2, 7, 4, 3];       % GAMES

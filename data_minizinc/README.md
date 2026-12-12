@@ -25,8 +25,9 @@
 Notes:
 
 - Hakan's models are copied unchanged.
-- `CryptoPuzzle` takes each word as alphabet positions (`a = 1`, ...). MiniZinc can also read the words as strings and
-  split them into letters with `string_split(word, "")`, as `SendMore` does.
+- `CryptoPuzzle` takes each word as alphabet positions (`a = 1`, ...) and `SendMore` as letter ids `1..L`, not as
+  strings. MiniZinc has almost no string operations (no character indexing, no char codes), and LLMs given string
+  data invented functions such as `explode` and an `include "string.mzn"` that does not exist.
 - Only the `code` field was converted to MiniZinc; the `problem` texts are still the original PyCSP3 descriptions
   (Python data snippets, PyCSP3 input formats).
 

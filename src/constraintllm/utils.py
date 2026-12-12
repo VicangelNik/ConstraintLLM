@@ -47,10 +47,12 @@ def sanitize_name(name: str) -> str:
     return re.sub(r"[^a-zA-Z0-9._-]+", "_", name)
 
 
-def collect_case_pairs(problem_dir: Path, max_cases: int) -> list[tuple[Path, Path | None]]:
-    """Collect input/output file pairs for a problem."""
+def collect_case_pairs(problem_dir: Path, max_cases: int,
+                       patterns: tuple[str, ...] = ("*.json",)) -> list[tuple[Path, Path | None]]:
+    """Collect input/output file pairs for a problem; `patterns` are the globs of the input files."""
     pairs: list[tuple[Path, Path | None]] = []
-    for input_path in sorted(problem_dir.glob("*.json"), key=lambda item: item.stem):
+    inputs = {path for pattern in patterns for path in problem_dir.glob(pattern)}
+    for input_path in sorted(inputs, key=lambda item: item.stem):
         output_path = problem_dir / f"{input_path.stem}.out"
         pairs.append((input_path, output_path if output_path.exists() else None))
     if max_cases > 0:

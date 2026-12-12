@@ -18,6 +18,7 @@ from .run_csp import _get_int_env, _parse_problem_filter, _slice_records, clip_t
 from .utils import collect_case_pairs, dump_json, ensure_dir, extract_minizinc_code, sanitize_name
 
 CODE_FILE_NAME = "user_code.mzn"
+DATA_PATTERNS = ("*.dzn", "*.json")  # MiniZinc instance data: .dzn (allows % comments) or plain .json
 SOLVER = "gecode"
 MACOS_APP_BIN = "/Applications/MiniZincIDE.app/Contents/Resources/minizinc"
 # Extra seconds after MiniZinc's own --time-limit so it can print its best solution before Python kills it.
@@ -80,7 +81,7 @@ def evaluate_minizinc_code(record, code: str, settings) -> dict:
     code_path.write_text(code + "\n", encoding="utf-8")
     details = []
     total_score = 0
-    for input_path, output_path in collect_case_pairs(record.base_dir, settings.cases_per_problem):
+    for input_path, output_path in collect_case_pairs(record.base_dir, settings.cases_per_problem, DATA_PATTERNS):
         if output_path is None:
             print(f"[mzn-case] problem={record.name} input={input_path.name} skipped=no_expected_output")
             continue

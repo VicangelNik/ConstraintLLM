@@ -205,8 +205,9 @@ PYTHONPATH=src python -m constraintllm.run_csp --method DIRECT --minizinc --prob
 ```
 
 Asks the LLM for a MiniZinc model, saves it as `tmp/<problem>_*/user_code.mzn`, runs it on every instance with
-`minizinc --solver gecode --output-objective --time-limit <ms> user_code.mzn N.json` and scores an exact match with
-`N.out`, as for PyCSP3. Problems are read from `data_minizinc/` (only `SendMore` is prepared). The answer is read from
+`minizinc --solver gecode --output-objective --time-limit <ms> user_code.mzn N.dzn` (plain `N.json` is also
+accepted) and scores an exact match with `N.out`, as for PyCSP3. Problems are read from `data_minizinc/` (only
+`SendMore` is prepared). The answer is read from
 the last solution printed: a `my answer is <value>` line, else `_objective = <value>`. Outputs go to
 `outputs/induscp_<time>_<method>_minizinc_<model>_{summary,details}.json`.
 

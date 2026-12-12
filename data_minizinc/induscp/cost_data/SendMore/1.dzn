@@ -1,0 +1,6 @@
+% Puzzle TO + GO = OUT. Each distinct letter gets an id 1..L in order of first appearance:
+% T=1, O=2, G=3, U=4. w1, w2, w3 are the words written as letter ids, most significant letter first.
+L = 4;
+w1 = [1, 2];                % TO
+w2 = [3, 2];                % GO
+w3 = [2, 4, 1];             % OUT

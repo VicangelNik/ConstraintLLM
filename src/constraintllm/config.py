@@ -63,7 +63,7 @@ def get_settings() -> Settings:
         request_retry_backoff=_get_int_env("CONSTRAINTLLM_REQUEST_RETRY_BACKOFF", 5),
         time_limit=_get_int_env("CONSTRAINTLLM_TIME_LIMIT", 60),
         topk=_get_int_env("CONSTRAINTLLM_TOPK", 4),
-        revision_times=_get_int_env("CONSTRAINTLLM_REVISION_TIMES", 8),
+        revision_times=_get_int_env("CONSTRAINTLLM_REVISION_TIMES", 4),
         cases_per_problem=_get_int_env("CONSTRAINTLLM_CASES_PER_PROBLEM", 5),
         retrieval_corpus=os.environ.get("CONSTRAINTLLM_RETRIEVAL_CORPUS", default_retrieval_corpus).strip(),
         embedding_api_base=os.environ.get("CONSTRAINTLLM_EMBEDDING_API_BASE", os.environ.get("CONSTRAINTLLM_API_BASE", "http://127.0.0.1:8000/v1")).rstrip("/"),
