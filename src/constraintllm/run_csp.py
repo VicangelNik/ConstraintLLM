@@ -111,18 +111,19 @@ def clip_text(text: str, max_chars: int) -> str:
     return text[:max_chars] + "\n...[truncated]..."
 
 
-def build_reference_prefix(examples: list[dict], settings) -> tuple[str, list[dict]]:
+def build_reference_prefix(examples: list[dict], settings, model_label: str = "PyCSP3",
+                           code_fence: str = "python") -> tuple[str, list[dict]]:
     """Build a context prefix from retrieved examples and return it with the examples that fit."""
     if not examples:
         return "", []
-    lines = ["Here are some reference problems and PyCSP3 models:"]
+    lines = [f"Here are some reference problems and {model_label} models:"]
     current_length = len(lines[0])
     included: list[dict] = []
     for index, item in enumerate(examples, start=1):
         example_problem = clip_text(item.get("problem", "").strip(), settings.retrieval_example_problem_max_chars)
         example_code = clip_text(item.get("code", "").strip(), settings.retrieval_example_code_max_chars)
         problem_block = f"Example {index} Problem:\n{example_problem}"
-        code_block = f"Example {index} Code:\n```python\n{example_code}\n```"
+        code_block = f"Example {index} Code:\n```{code_fence}\n{example_code}\n```"
         projected = current_length + len(problem_block) + len(code_block) + 4
         if projected > settings.retrieval_total_max_chars:
             break
@@ -133,7 +134,7 @@ def build_reference_prefix(examples: list[dict], settings) -> tuple[str, list[di
     return "\n\n".join(lines) + "\n\n", included
 
 
-def build_carm_reference_prefix(examples: list[dict], settings) -> tuple[str, list[dict]]:
+def build_carm_reference_prefix(examples: list[dict], settings, code_fence: str = "python") -> tuple[str, list[dict]]:
     """Build the original TAG-style reference prefix and return it with the examples that fit."""
     if not examples:
         return "", []
@@ -144,7 +145,7 @@ def build_carm_reference_prefix(examples: list[dict], settings) -> tuple[str, li
         example_problem = clip_text(item.get("problem", "").strip(), settings.retrieval_example_problem_max_chars)
         example_code = clip_text(item.get("code", "").strip(), settings.retrieval_example_code_max_chars)
         problem_block = f"description{index}: {example_problem}"
-        code_block = f"result code{index}:\n```python\n{example_code}\n```"
+        code_block = f"result code{index}:\n```{code_fence}\n{example_code}\n```"
         projected = current_length + len(problem_block) + len(code_block) + 4
         if projected > settings.retrieval_total_max_chars:
             break
@@ -191,16 +192,16 @@ def prepare_examples(method: str, problem_text: str, record, retrieval_corpus: l
 
 
 def build_method_prompt(method: str, problem_text: str, record, retrieval_corpus: list[dict], llm, settings,
-                        embedding_retriever: EmbeddingRetriever | None = None) -> tuple[
-    str, list[str], list[dict], list[dict]]:
+                        embedding_retriever: EmbeddingRetriever | None = None, model_label: str = "PyCSP3",
+                        code_fence: str = "python") -> tuple[str, list[str], list[dict], list[dict]]:
     """Build the input prompt for the selected method."""
     examples, tags = prepare_examples(method, problem_text, record, retrieval_corpus, llm, settings,
                                       embedding_retriever=embedding_retriever)
     if method == "CARM":
-        prefix, used = build_carm_reference_prefix(examples, settings)
+        prefix, used = build_carm_reference_prefix(examples, settings, code_fence=code_fence)
         prompt = prefix + "The problem:\n" + problem_text if examples else "The problem:\n" + problem_text
     else:
-        prefix, used = build_reference_prefix(examples, settings)
+        prefix, used = build_reference_prefix(examples, settings, model_label=model_label, code_fence=code_fence)
         prompt = prefix + problem_text if examples else problem_text
     dropped = [item for item in examples if item not in used]
     return prompt, tags, used, dropped
@@ -589,7 +590,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Comma-separated problem names to run (case-insensitive). Applied before --max-items.")
     parser.add_argument("--minizinc", action="store_true",
                         help="Generate MiniZinc models instead of PyCSP3 code, run them with MiniZinc and Gecode and score them "
-                             "(any method, no examples, no repair yet; problems from data_minizinc/).")
+                             "(any method; RAG/CARM/TOT retrieve MiniZinc examples from data_minizinc/knowledge_base.json; "
+                             "no repair yet; problems from data_minizinc/).")
     parser.add_argument("--list-problems", action="store_true", help="Print available problem names and exit.")
     return parser
 

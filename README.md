@@ -214,8 +214,10 @@ the last solution printed: a `my answer is <value>` line, else `_objective = <va
 - `CONSTRAINTLLM_MINIZINC_BIN`: MiniZinc executable (default: `minizinc` on `PATH`, then the macOS MiniZincIDE bundle).
 - The solver is always Gecode.
 - `CONSTRAINTLLM_TIME_LIMIT` is passed to MiniZinc as `--time-limit`; Python stops the run 10 seconds later.
-- Any `--method` selects its own MiniZinc system prompt (`RAG` and `TOT` use the direct one). No retrieved examples
-  and no repair loop yet. Roadmap: `minizinc/roadmap.md`.
+- Any `--method` selects its own MiniZinc system prompt (`RAG` and `TOT` use the direct one).
+- `RAG`, `CARM` and `TOT` retrieve examples from `data_minizinc/knowledge_base.json`, using only the entries with
+  MiniZinc code (currently 5); as for PyCSP3, the problem's own entry is never retrieved. `TOT` gets the examples but
+  still generates a single model (no thought tree yet). No repair loop yet. Roadmap: `minizinc/roadmap.md`.
 
 ### Retry settings
 

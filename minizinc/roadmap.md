@@ -61,7 +61,9 @@ Pending (implemented, awaiting review/merge), In progress, Done. Background and 
 
 ## Branch 6: MiniZinc examples for CARM
 
-- **Status:** Not started
+- **Status:** In progress. `RAG`, `CARM` and `TOT` already retrieve from the MiniZinc entries of
+  `data_minizinc/knowledge_base.json` (5 so far: SendMore, Alpha, AnotherMagicSquare, MagicHexagon, CryptoPuzzle),
+  with the same-name exclusion and prompt format used for PyCSP3. Their `problem` texts are still PyCSP3 descriptions.
 - Build a corpus: translate and validate the 149 knowledge-base entries (keep only those that compile and solve), or use
   challenge sources with licences checked; keep the `constraints` tags.
 - Switch CARM from no examples to tag-based retrieval; add the MiniZinc tag-classification and fallback prompts.

@@ -10,11 +10,12 @@ import time
 from pathlib import Path
 from tqdm import tqdm
 
-from .config import MINIZINC_DATA_ROOT, MINIZINC_SYSTEM_MESSAGES, OUTPUT_ROOT, get_settings
-from .data_loader import load_induscp_records
+from .config import MINIZINC_DATA_ROOT, MINIZINC_RETRIEVAL_CORPUS, MINIZINC_SYSTEM_MESSAGES, OUTPUT_ROOT, get_settings
+from .data_loader import load_induscp_records, load_retrieval_corpus
+from .embedding_retrieval import EmbeddingRetriever
 from .llm import get_llm
 from .run_code import extract_cost, get_isolated_tmp_dir, terminate_process_group
-from .run_csp import _get_int_env, _parse_problem_filter, _slice_records, clip_text, generate_code
+from .run_csp import _get_int_env, _parse_problem_filter, _slice_records, build_method_prompt, clip_text, generate_code
 from .utils import collect_case_pairs, dump_json, ensure_dir, extract_minizinc_code, sanitize_name
 
 CODE_FILE_NAME = "user_code.mzn"
@@ -23,6 +24,14 @@ SOLVER = "gecode"
 MACOS_APP_BIN = "/Applications/MiniZincIDE.app/Contents/Resources/minizinc"
 # Extra seconds after MiniZinc's own --time-limit so it can print its best solution before Python kills it.
 TIMEOUT_GRACE_SEC = 10
+
+RETRIEVAL_METHODS = {"RAG", "CARM", "TOT"}
+
+
+def load_minizinc_corpus() -> list[dict]:
+    """Knowledge-base entries whose code is MiniZinc (the rest of the file still holds PyCSP3 code)."""
+    corpus = load_retrieval_corpus(MINIZINC_RETRIEVAL_CORPUS)
+    return [item for item in corpus if item.get("code") and "pycsp3" not in item["code"].lower()]
 
 
 def get_minizinc_bin() -> str:
@@ -116,18 +125,39 @@ def run_minizinc_experiment(method: str, max_items: int = 0, problem: str = "") 
     print(f"[minizinc] method={method} solver={SOLVER} bin={get_minizinc_bin()}")
     llm = get_llm(settings)
     records = _slice_records(load_induscp_records(data_root=MINIZINC_DATA_ROOT), max_items, problem)
+    retrieval_corpus: list[dict] = []
+    embedding_retriever: EmbeddingRetriever | None = None
+    if method in RETRIEVAL_METHODS:
+        retrieval_corpus = load_minizinc_corpus()
+        print(f"[minizinc] retrieval corpus: {len(retrieval_corpus)} MiniZinc entries from {MINIZINC_RETRIEVAL_CORPUS}")
+    if method == "RAG":
+        if not settings.embedding_model:
+            raise ValueError("RAG requires CONSTRAINTLLM_EMBEDDING_MODEL")
+        embedding_retriever = EmbeddingRetriever(settings)
+        embedding_retriever.build_index(retrieval_corpus)
     all_details: list[dict] = []
     total_score = processed = skipped = 0
     start = time.perf_counter()
     for record in tqdm(records, total=len(records)):
-        # No retrieved examples for any method yet.
-        prompt = "The problem:\n" + clip_text(record.problem, settings.prompt_problem_max_chars)
+        problem_text = clip_text(record.problem, settings.prompt_problem_max_chars)
+        retrieved_examples: list[str] = []
+        if method in RETRIEVAL_METHODS:
+            # Same retrieval as PyCSP3 (the problem's own entry is excluded), with MiniZinc examples.
+            prompt, tags, examples, dropped = build_method_prompt(
+                method, problem_text, record, retrieval_corpus, llm, settings,
+                embedding_retriever=embedding_retriever, model_label="MiniZinc", code_fence="minizinc")
+            retrieved_examples = [item.get("name", "") for item in examples]
+            print(f"[minizinc] problem={record.name} retrieved={retrieved_examples} tags={tags} dropped={len(dropped)}")
+        else:
+            prompt = "The problem:\n" + problem_text
         code = generate_code(llm, MINIZINC_SYSTEM_MESSAGES[method], prompt, extractor=extract_minizinc_code)
         if not code:
             skipped += 1
             print(f"[minizinc] problem={record.name} status=skipped reason=code_generation_failed")
             continue
         result = evaluate_minizinc_code(record, code, settings)
+        for case_detail in result["details"]:
+            case_detail["retrieved_examples"] = retrieved_examples
         processed += 1
         total_score += result["score"]
         all_details.extend(result["details"])
@@ -140,7 +170,7 @@ def run_minizinc_experiment(method: str, max_items: int = 0, problem: str = "") 
         "model": settings.model_name,
         "api_base": settings.api_base,
         "time_limit": settings.time_limit,
-        "topk": 0,  # no retrieved examples yet
+        "topk": settings.topk if method in RETRIEVAL_METHODS else 0,
         "revision_times": 0,  # no repair loop yet
         "cases_per_problem": settings.cases_per_problem,
         "max_items": max_items,

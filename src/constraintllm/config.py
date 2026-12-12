@@ -7,6 +7,8 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 DATA_ROOT = PACKAGE_ROOT / "data" / "induscp"
 MINIZINC_DATA_ROOT = PACKAGE_ROOT / "data_minizinc" / "induscp"
+# Retrieval corpus for --minizinc runs; only its entries with MiniZinc code are used.
+MINIZINC_RETRIEVAL_CORPUS = PACKAGE_ROOT / "data_minizinc" / "knowledge_base.json"
 OUTPUT_ROOT = PACKAGE_ROOT / "outputs"
 TMP_ROOT = PACKAGE_ROOT / "tmp"
 
